@@ -73,5 +73,8 @@
       <Setter Property="BorderBrush" Value="#FBBF24" />
       <Setter Property="BorderThickness" Value="2" />
     </Style>
+    <Style Selector="NumericUpDown /template/ TextBox">
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
   </Application.Styles>
 </Application>
