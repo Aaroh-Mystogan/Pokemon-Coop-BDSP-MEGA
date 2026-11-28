@@ -1619,7 +1619,7 @@ public partial class MainWindow : Window
     {
         if (_sav is null)
             return;
-        int max = Math.Min(493, _sav.MaxSpeciesID);
+        int max = Math.Min(493, (int)_sav.MaxSpeciesID);
         for (ushort sp = 1; sp <= max; sp++)
         {
             var dummy = _sav.BlankPKM;
