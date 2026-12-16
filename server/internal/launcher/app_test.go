@@ -263,14 +263,26 @@ func TestGameChecklist(t *testing.T) {
 	if v := gameView(c); !checkOK(v, "mega") {
 		t.Fatalf("mega not detected: %+v", v.Checks)
 	}
-	if v := gameView(c); checkOK(v, "coop") || !v.Ready || v.CoopAge != -1 {
+	if v := gameView(c); checkOK(v, "coop") || !v.Ready || v.CoopLogAge != -1 {
 		t.Fatalf("co-op client is optional and absent: %+v", v)
 	}
 	mk(filepath.Join(mods, "Luminescent Platinum", "exefs", "subsdk3"))
-	os.MkdirAll(filepath.Join(data, "sdcard", "config"), 0o755)
-	os.WriteFile(filepath.Join(data, "sdcard", "config", "pokemon-coop-status.txt"), []byte("state: connected\nmap: 421\n"), 0o644)
-	if v := gameView(c); !checkOK(v, "coop") || !strings.HasPrefix(v.CoopStatus, "state: connected") || v.CoopAge < 0 || v.CoopAge > 5 {
-		t.Fatalf("co-op client/status not detected: %+v", v)
+	// The game's log lines come from Ryujinx's own log next to Ryujinx.exe.
+	logDir := filepath.Join(filepath.Dir(c.Ryujinx), "Logs")
+	os.MkdirAll(logDir, 0o755)
+	os.WriteFile(filepath.Join(logDir, "Ryujinx_1.4.0_x.log"), []byte(
+		"00:00:01.000 |I| Loader Load: Loading main...\n"+
+			"00:00:07.801 |W| <MainThread> KernelSvc OutputDebugString: [coop] subsdk3 loaded\n"+
+			"00:00:08.000 |W| <MainThread> KernelSvc OutputDebugString: [coop overlay] Creating Shaders.\n"+
+			"00:01:01.900 |W| <coop-send> KernelSvc OutputDebugString: [coop] Joined room AAROH on 1.2.3.4:4100 as #1\n"), 0o644)
+	v = gameView(c)
+	if !checkOK(v, "coop") || len(v.CoopLog) != 2 || v.CoopLog[1] != "00:01:01.900  Joined room AAROH on 1.2.3.4:4100 as #1" || v.CoopLogAge < 0 {
+		t.Fatalf("co-op client/log not detected: %+v", v)
+	}
+	// A second copy of a module in another mod folder is flagged.
+	mk(filepath.Join(mods, "MegaExtension-Ryujinx", "exefs", "subsdk2"))
+	if v := gameView(c); checkOK(v, "mega") || !strings.Contains(checkDetail(v, "mega"), "Two copies") {
+		t.Fatalf("duplicate subsdk2 not flagged: %+v", v.Checks)
 	}
 
 	// The game's co-op settings land on the virtual SD card.
@@ -387,4 +399,65 @@ func TestBattleLobbyFromApp(t *testing.T) {
 		}
 		return st.Lobby == nil && has(st.Progress) && has(fv.Progress) && strings.Contains(st.BattleNote.Text, "won")
 	})
+}
+
+func TestInstallModsPutsFilesInLumiAndMovesDuplicates(t *testing.T) {
+	nso := func(tag string) []byte { return append([]byte("NSO0"), bytes.Repeat([]byte(tag), 8192)...) }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/subsdk2":
+			w.Write(nso("M"))
+		case "/subsdk3":
+			w.Write(nso("C"))
+		case "/manifest.json":
+			w.Write([]byte(`{"files":{"subsdk3":{"commit":"abcdef1234","built":"2026-12-16"}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	old := ModsURL
+	ModsURL = srv.URL + "/"
+	defer func() { ModsURL = old }()
+
+	data := t.TempDir()
+	mods := filepath.Join(data, "mods", "contents", BDSPTitleID)
+	write := func(p, s string) {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	write(filepath.Join(mods, "Luminescent Platinum", "exefs", "subsdk1"), "lumi")
+	write(filepath.Join(mods, "Luminescent Platinum", "exefs", "subsdk3"), "old coop")
+	write(filepath.Join(mods, "MegaExtension-Ryujinx", "exefs", "subsdk2"), "old mega")
+
+	msg, err := installMods(data, func(string, ...any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(msg, "abcdef1") {
+		t.Fatalf("message %q", msg)
+	}
+	got, _ := os.ReadFile(filepath.Join(mods, "Luminescent Platinum", "exefs", "subsdk3"))
+	if !bytes.Equal(got, nso("C")) {
+		t.Fatal("subsdk3 not installed")
+	}
+	if isFile(filepath.Join(mods, "MegaExtension-Ryujinx", "exefs", "subsdk2")) {
+		t.Fatal("duplicate subsdk2 left in MegaExtension-Ryujinx")
+	}
+	if _, owners := modFolders(data); len(owners["subsdk2"]) != 1 || len(owners["subsdk3"]) != 1 {
+		t.Fatalf("owners after install: %v", owners)
+	}
+	backups, _ := filepath.Glob(filepath.Join(mods, "*", "coop-backup", "*", "*"))
+	if len(backups) != 2 { // old coop from Lumi, old mega from MegaExtension
+		t.Fatalf("backups: %v", backups)
+	}
+
+	// A broken download changes nothing.
+	ModsURL = srv.URL + "/missing/"
+	if _, err := installMods(data, func(string, ...any) {}); err == nil {
+		t.Fatal("expected an error for a failed download")
+	}
+	if got, _ := os.ReadFile(filepath.Join(mods, "Luminescent Platinum", "exefs", "subsdk3")); !bytes.Equal(got, nso("C")) {
+		t.Fatal("failed install touched the files")
+	}
 }

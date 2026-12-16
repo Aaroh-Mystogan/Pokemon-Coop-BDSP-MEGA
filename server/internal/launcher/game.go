@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/kshiteesh28/Pokemon-Coop-BDSP-MEGA/server/internal/config"
 )
@@ -32,9 +31,12 @@ type GameView struct {
 	Checks  []Check  `json:"checks"`
 	Ready   bool     `json:"ready"`
 	Mods    []string `json:"mods"`
-	// What the in-game co-op client last reported (sd:/config/pokemon-coop-status.txt).
-	CoopStatus string `json:"coop_status"`
-	CoopAge    int    `json:"coop_age_sec"` // seconds since the game last updated it; -1 = never
+	// The in-game co-op client's lines from Ryujinx's newest log ("[coop] ...").
+	// The game can't write files of its own, so this is where its log lives.
+	CoopLog    []string `json:"coop_log"`
+	CoopLogAge int      `json:"coop_log_age_sec"` // seconds since that log changed; -1 = no log
+	// True when your game is connected to the room (seen in the room's player list).
+	GameOnline bool `json:"game_online"`
 }
 
 // ryujinxDataDir is where Ryujinx keeps keys, mods and the SD card. A
@@ -180,16 +182,22 @@ func gameView(c config.Client) GameView {
 		lumiDetail = "Found a .zip there: extract it first (exefs and romfs must be folders)"
 	}
 	add("lumi", "Luminescent Platinum mod", lumi != "", lumiDetail)
-	add("mega", "Mega Evolution mod (subsdk2)", mega, map[bool]string{true: "Found", false: "Copy MegaExtension's exefs\\subsdk2 into a mod's exefs folder"}[mega])
-	add("coop", "Co-op client (subsdk3)", coopMod, map[bool]string{true: "Found: the game will connect to your room", false: "Copy CoopClient's exefs\\subsdk3 into the Luminescent Platinum exefs folder"}[coopMod])
+	_, owners := modFolders(data)
+	dup := duplicateModules(owners)
+	megaDetail := map[bool]string{true: "Found", false: "Press Install / update mods"}[mega]
+	coopDetail := map[bool]string{true: "Found: the game will connect to your room", false: "Press Install / update mods"}[coopMod]
+	if len(owners["subsdk2"]) > 1 {
+		mega, megaDetail = false, "Two copies: "+dup+". Ryujinx only loads one; press Install / update mods to fix"
+	}
+	if len(owners["subsdk3"]) > 1 {
+		coopMod, coopDetail = false, "Two copies: "+dup+". Press Install / update mods to fix"
+	}
+	add("mega", "Mega Evolution mod (subsdk2)", mega, megaDetail)
+	add("coop", "Co-op client (subsdk3)", coopMod, coopDetail)
 
-	v.CoopAge = -1
-	statusPath := filepath.Join(data, "sdcard", "config", "pokemon-coop-status.txt")
-	if st, err := os.Stat(statusPath); err == nil {
-		if b, err := os.ReadFile(statusPath); err == nil && len(b) < 8192 {
-			v.CoopStatus = strings.TrimSpace(string(b))
-			v.CoopAge = int(time.Since(st.ModTime()).Seconds())
-		}
+	v.CoopLog, v.CoopLogAge = coopLogLines(c.Ryujinx, data, 40)
+	if v.CoopLog == nil {
+		v.CoopLog = []string{}
 	}
 
 	v.Ready = true
@@ -201,16 +209,13 @@ func gameView(c config.Client) GameView {
 	return v
 }
 
-// gameTitleID is Pokémon Brilliant Diamond's title ID, as Ryujinx names its mod folders.
-const gameTitleID = "0100000011d90000"
-
 // coopSettingsModDir is a tiny Ryujinx mod that only carries the co-op
 // settings file. The game isn't allowed to use the SD card, so the in-game
 // client reads its settings from the game's own files instead
 // (rom:/coop/pokemon-coop.ini), and Ryujinx layers this mod's romfs on top
 // of them when the game starts.
 func coopSettingsModDir(dataDir string) string {
-	return filepath.Join(dataDir, "mods", "contents", gameTitleID, "PokemonCoopSettings", "romfs", "coop")
+	return filepath.Join(dataDir, "mods", "contents", BDSPTitleID, "PokemonCoopSettings", "romfs", "coop")
 }
 
 // writeGameCoopConfig writes the co-op settings where the in-game client

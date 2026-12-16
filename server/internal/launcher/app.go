@@ -289,6 +289,12 @@ func (a *App) state() stateView {
 	}
 	if p != nil {
 		st.Join = p.View()
+		// Your game shows up in the room as a second player with your name.
+		for _, r := range st.Join.Roster {
+			if !r.You && r.ID != st.Join.ID && strings.EqualFold(r.Name, cfg.Name) {
+				st.Game.GameOnline = true
+			}
+		}
 	} else {
 		st.Join = PlayerView{State: "off", Reason: joinErr, Peers: []PeerView{}, Legends: []LegendView{}, Chat: []ChatLine{},
 			Roster: []RosterView{}, Invites: []InviteView{}}
@@ -537,6 +543,17 @@ func (a *App) Handler() http.Handler {
 		a.mu.Unlock()
 		os.MkdirAll(dir, 0o755)
 		return ok, openFolder(dir)
+	})
+	api("/api/game/install-mods", func(r *http.Request) (any, error) {
+		a.mu.Lock()
+		data := ryujinxDataDir(a.cfg.Ryujinx)
+		a.mu.Unlock()
+		msg, err := installMods(data, a.logf)
+		if err != nil {
+			a.logf("Installing mods failed: %v", err)
+			return nil, err
+		}
+		return map[string]string{"message": msg}, nil
 	})
 	api("/api/game/play", func(r *http.Request) (any, error) {
 		a.mu.Lock()
