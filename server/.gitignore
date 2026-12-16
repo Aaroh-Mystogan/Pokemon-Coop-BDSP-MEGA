@@ -1,0 +1,13 @@
+# local build outputs and runtime data
+/coop-data.json
+/*.exe
+/*.exe~
+/coop-server
+/coop-sim
+/coop-sim-*
+/coop-server-*
+/Pokemon Co-op
+
+# personal settings (may hold a password)
+/coop.ini
+/invite-coop.ini

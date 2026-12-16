@@ -1,0 +1,92 @@
+name: Build co-op client subsdk3 for Ryujinx
+
+on:
+  push:
+    branches: [main, feature/coop-server]
+    paths: ['src/coop/**', 'src/common/**', 'include/**', 'config.cmake.template', 'cmake/**', 'module/**', 'scripts/**', '.github/workflows/coop-client.yml']
+  pull_request:
+    paths: ['src/coop/**', 'config.cmake.template', '.github/workflows/coop-client.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build tools
+        run: |
+          apt-get update -y
+          apt-get install -y --no-install-recommends cmake ninja-build
+      # The co-op module runs next to the Mega module (subsdk2), and both carry
+      # their own copy of exlaunch. Without hidden symbols and -Bsymbolic, the
+      # game's loader links this module's exlaunch references to Mega's copy
+      # (Mega loads first), so both modules share one hook pool and the game
+      # hangs at boot. Hidden visibility, -Bsymbolic and an export list
+      # (module/coop.exports.map: only coop_*) keep this copy private.
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain.cmake \
+            -DCMAKE_CXX_FLAGS="-fpermissive -fPIC -fvisibility=hidden" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-Bsymbolic -Wl,--version-script=$PWD/module/coop.exports.map" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-Bsymbolic -Wl,--version-script=$PWD/module/coop.exports.map"
+      - name: Build subsdk3
+        run: cmake --build build --target CoopClient_Diamond_nso -j 2
+      - name: Verify NSO and stage Ryujinx mod
+        run: |
+          test -s build/CoopClient_Diamond_out/subsdk3
+          python3 scripts/verify_nso.py build/CoopClient_Diamond_out/subsdk3
+          python3 scripts/check_exports.py build/CoopClient_Diamond_out/subsdk3 --allow 'coop_*'
+          mkdir -p package/CoopClient/exefs
+          cp build/CoopClient_Diamond_out/subsdk3 package/CoopClient/exefs/subsdk3
+      - name: Upload Ryujinx mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoopClient-Ryujinx
+          path: package/CoopClient/
+          if-no-files-found: error
+      # Same module without the on-screen chat/prompt overlay, for checking
+      # whether the overlay is what stops a game from starting.
+      - name: Build subsdk3 without the overlay
+        run: |
+          cmake -S . -B build-nooverlay -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain.cmake \
+            -DCMAKE_CXX_FLAGS="-fpermissive -fPIC -fvisibility=hidden -DCOOP_NO_OVERLAY" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-Bsymbolic -Wl,--version-script=$PWD/module/coop.exports.map" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-Bsymbolic -Wl,--version-script=$PWD/module/coop.exports.map"
+          cmake --build build-nooverlay --target CoopClient_Diamond_nso -j 2
+          python3 scripts/verify_nso.py build-nooverlay/CoopClient_Diamond_out/subsdk3
+          python3 scripts/check_exports.py build-nooverlay/CoopClient_Diamond_out/subsdk3 --allow 'coop_*'
+          mkdir -p package/CoopClientNoOverlay/exefs
+          cp build-nooverlay/CoopClient_Diamond_out/subsdk3 package/CoopClientNoOverlay/exefs/subsdk3
+      - name: Upload Ryujinx mod (no overlay)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoopClient-NoOverlay-Ryujinx
+          path: package/CoopClientNoOverlay/
+          if-no-files-found: error
+
+  # Publish the built file for the app's "Install / update mods" button.
+  publish:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/coop-server' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: CoopClient-Ryujinx
+          path: art
+      - name: Publish to the mods-latest branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish_mod.sh subsdk3=art/exefs/subsdk3

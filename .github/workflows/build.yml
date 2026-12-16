@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/mega-evolution
+      - feature/coop-server
   pull_request:
     branches:
       - main
@@ -46,3 +47,23 @@ jobs:
           name: MegaExtension-Ryujinx
           path: package/MegaExtension/
           if-no-files-found: error
+
+  # Publish the built file for the app's "Install / update mods" button.
+  publish:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/coop-server' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: MegaExtension-Ryujinx
+          path: art
+      - name: Publish to the mods-latest branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish_mod.sh subsdk2=art/exefs/subsdk2

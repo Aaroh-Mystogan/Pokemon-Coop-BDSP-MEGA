@@ -1,0 +1,9 @@
+/* The co-op module (subsdk3) exports only its bridge for the Mega module.
+   Everything else, including its own copy of exlaunch, stays private, so the
+   game's loader can never mix it up with another mod's copy. */
+{
+    global:
+        coop_*;
+    local:
+        *;
+};
