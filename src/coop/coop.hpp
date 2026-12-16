@@ -32,13 +32,14 @@ struct Settings {
     bool loaded = false;
 };
 
-// Reads sd:/config/pokemon-coop.ini (written by the app's PLAY button).
+// Reads rom:/coop/pokemon-coop.ini: the app's PLAY button writes it into the
+// small PokemonCoopSettings Ryujinx mod (the game can't use the SD card).
 bool LoadSettings(Settings& out);
 // The settings the network thread loaded.
 const Settings& GetSettings();
 
-// "sd:" if the main Luminescent module already mounted the SD card, otherwise
-// our own "coopsd:" mount. Builds paths like "sd:/config/x".
+// Path to a writable file, or "" when there's nowhere to write (always, in
+// this game: it has no SD card permission). Callers skip the file then.
 void SdPath(char* out, size_t cap, const char* rel);
 
 // ---------------------------------------------------------------- local player (game.cpp)
@@ -182,7 +183,8 @@ size_t CopyTeammateParty(uint8_t* out, size_t cap, uint16_t& fromPlayer);
 // Starts the network threads once (safe to call more than once).
 void StartNetwork();
 
-// Small text log + status file under sd:/config/ for debugging (log.cpp).
+// Co-op log (log.cpp): every line goes to Ryujinx's own log as "[coop] ...",
+// which the app shows under PLAY. There's no file: the game can't write any.
 void Log(const char* fmt, ...);
 void Trace(const char* fmt, ...);  // Ryujinx log only, no SD card (safe anywhere)
 void FlushLog();                   // network thread: write the log file

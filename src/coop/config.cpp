@@ -1,4 +1,4 @@
-// Reads sd:/config/pokemon-coop.ini, the same key = value file the app writes:
+// Reads rom:/coop/pokemon-coop.ini, the same key = value file the app writes:
 //   address  = 100.67.109.85:4100
 //   room     = AAROH
 //   name     = Aaroh

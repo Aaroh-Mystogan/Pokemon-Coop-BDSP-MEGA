@@ -587,8 +587,7 @@ void sendThreadMain(void*) {
             told = true;
             ChatPush("", "No co-op settings found: start the game with PLAY in the co-op app.");
         }
-        setError("%s", "waiting for sd:/config/pokemon-coop.ini (press PLAY in the app)");
-        WriteStatusFile("state: waiting for settings\nnote: press PLAY in the Pokemon Co-op app so it writes sd:/config/pokemon-coop.ini\n");
+        setError("%s", "waiting for rom:/coop/pokemon-coop.ini (start the game with PLAY in the app)");
         svcSleepThread(5000 * kMs);
     }
     Log("Settings: server %s:%d room %s name %s", gSettings.host, gSettings.port, gSettings.room, gSettings.name);

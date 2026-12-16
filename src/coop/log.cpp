@@ -1,10 +1,8 @@
-// Debug log and status file on the (virtual) SD card, so we can see what the
-// co-op client is doing without a debugger:
-//   sd:/config/pokemon-coop-log.txt     last ~64 log lines
-//   sd:/config/pokemon-coop-status.txt  current connection state (rewritten every 2 s)
-// Every line also goes to Ryujinx's own log as a Guest line starting "[coop]",
-// so even if the SD card can't be reached we can see what happened.
-// In Ryujinx these are in %APPDATA%\Ryujinx\sdcard\config\.
+// The co-op client's log. Every line goes to Ryujinx's own log as
+// "KernelSvc OutputDebugString: [coop] ..." (Ryujinx > Open Logs Folder), and
+// the app shows those lines under PLAY with a Copy log button.
+// The file writing below stays for builds of the game that may write files;
+// in Brilliant Diamond SdPath gives no path, so it does nothing.
 
 #include <cstdarg>
 #include <cstdio>
