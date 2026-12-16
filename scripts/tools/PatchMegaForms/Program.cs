@@ -113,6 +113,10 @@ internal static class Program
                             ? $"{delta}/UIs/masterdatas/uimasterdatas"
                             : $"{lumi}/UIs/masterdatas/uimasterdatas";
         string uiDelta  = $"{delta}/UIs/masterdatas/uimasterdatas";
+        string btlSrc   = File.Exists($"{delta}/Battle/battle_masterdatas")
+                            ? $"{delta}/Battle/battle_masterdatas"
+                            : $"{lumi}/Battle/battle_masterdatas";
+        string btlDelta = $"{delta}/Battle/battle_masterdatas";
 
         // =====================================================================
         // 1. Patch Pml/personal_masterdatas (PersonalTable + 4 parallel tables)
@@ -342,11 +346,21 @@ internal static class Program
                             {
                                 var curEv = existingRow["WwiseEvent"].AsString;
                                 var baseEv = br["WwiseEvent"].AsString;
-                                if (!string.IsNullOrEmpty(baseEv) && !baseEv.StartsWith("PLAY_PV_") &&
-                                    (string.IsNullOrEmpty(curEv) || curEv.StartsWith("PLAY_PV_")))
+                                if (baseEv.StartsWith("PLAY_PV_", StringComparison.Ordinal))
+                                {
+                                    baseEv = "Play_PV_" + baseEv.Substring("PLAY_PV_".Length);
+                                    br["WwiseEvent"].AsString = baseEv;
+                                    fixedVoice++;
+                                }
+                                if (string.IsNullOrEmpty(curEv) && !string.IsNullOrEmpty(baseEv))
                                 {
                                     existingRow["WwiseEvent"].AsString = baseEv;
                                     existingRow["stopEventId"].AsString = br["stopEventId"].AsString;
+                                    fixedVoice++;
+                                }
+                                else if (curEv.StartsWith("PLAY_PV_", StringComparison.Ordinal))
+                                {
+                                    existingRow["WwiseEvent"].AsString = "Play_PV_" + curEv.Substring("PLAY_PV_".Length);
                                     fixedVoice++;
                                 }
                             }
@@ -355,6 +369,15 @@ internal static class Program
 
                         var nr = CloneField(br);
                         nr["UniqueID"].AsInt = newUid;
+                        if (sheet == "PokemonVoice")
+                        {
+                            var ev = nr["WwiseEvent"].AsString;
+                            if (ev.StartsWith("PLAY_PV_", StringComparison.Ordinal))
+                            {
+                                nr["WwiseEvent"].AsString = "Play_PV_" + ev.Substring("PLAY_PV_".Length);
+                                fixedVoice++;
+                            }
+                        }
                         arr.Add(nr);
                         byUidSheet[newUid] = nr;
                         added++;
@@ -370,19 +393,61 @@ internal static class Program
             Console.WriteLine($"Saved {uiDelta}");
         }
 
-        // Sync all 3 patched masterdatas to romfs/ if present
+        // =====================================================================
+        // 4. Patch Battle/battle_masterdatas (BattleDataTable.MotionTimingData)
+        // =====================================================================
+        {
+            var am = new AssetsManager();
+            var bun = am.LoadBundleFile(btlSrc, true);
+            var inst = am.LoadAssetsFileFromBundle(bun, 0, false);
+
+            AssetFileInfo? btlInfo = null;
+            AssetTypeValueField btlBf = null!;
+            foreach (var info in inst.file.GetAssetsOfType(AssetClassID.MonoBehaviour))
+            {
+                var f = am.GetBaseField(inst, info);
+                if (f["m_Name"].AsString == "BattleDataTable") { btlInfo = info; btlBf = f; break; }
+            }
+
+            var mtArr = btlBf["MotionTimingData.Array"].Children;
+            int addedTiming = 0;
+            foreach (var m in megas)
+            {
+                bool hasMega = mtArr.Any(r => r["MonsNo"].AsInt == m.Species && r["FormNo"].AsInt == m.Form);
+                if (hasMega) continue;
+                var baseRows = mtArr.Where(r => r["MonsNo"].AsInt == m.Species && r["FormNo"].AsInt == 0).ToList();
+                if (baseRows.Count == 0)
+                    throw new InvalidOperationException($"No base MotionTimingData found for species {m.Species}");
+                foreach (var br in baseRows)
+                {
+                    var nr = CloneField(br);
+                    nr["FormNo"].AsInt = m.Form;
+                    mtArr.Add(nr);
+                    addedTiming++;
+                }
+                Console.WriteLine($"  [BattleDataTable.MotionTimingData] Added [{m.Species,3} f={m.Form}] {m.MegaName,-18} ({baseRows.Count} row(s))");
+            }
+
+            btlInfo!.SetNewData(btlBf);
+            SaveBundleLz4(am, bun, inst, btlDelta);
+            Console.WriteLine($"Saved {btlDelta} (MotionTimingData total={mtArr.Count}, added {addedTiming} rows)");
+        }
+
+        // Sync all 4 patched masterdatas to romfs/ if present
         if (Directory.Exists(romfs))
         {
             Directory.CreateDirectory($"{romfs}/Pml");
             Directory.CreateDirectory($"{romfs}/Dpr");
             Directory.CreateDirectory($"{romfs}/UIs/masterdatas");
+            Directory.CreateDirectory($"{romfs}/Battle");
             File.Copy(pmlDelta, $"{romfs}/Pml/personal_masterdatas", true);
             File.Copy(dprDelta, $"{romfs}/Dpr/masterdatas", true);
             File.Copy(uiDelta,  $"{romfs}/UIs/masterdatas/uimasterdatas", true);
-            Console.WriteLine("Synced all 3 masterdatas bundles to romfs/");
+            File.Copy(btlDelta, $"{romfs}/Battle/battle_masterdatas", true);
+            Console.WriteLine("Synced all 4 masterdatas bundles to romfs/");
         }
 
-        Console.WriteLine("ALL 64 MEGA FORMS REGISTERED NATIVELY IN ROMFS MASTERDATAS!");
+        Console.WriteLine($"ALL {megas.Count} MEGA FORMS REGISTERED NATIVELY IN ROMFS MASTERDATAS!");
         return 0;
     }
 }

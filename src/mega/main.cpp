@@ -38,6 +38,8 @@
 #include "externals/Dpr/Battle/View/UI/BUIButtonBase.h"
 #include "externals/Dpr/Battle/View/UI/BUIWazaButton.h"
 #include "externals/Dpr/Battle/View/UI/BUIWazaList.h"
+#include "externals/Audio/AudioInstance.h"
+#include "externals/Audio/AudioManager.h"
 #include "externals/Dpr/Message/MessageManager.h"
 #include "externals/Dpr/SubContents/Utils.h"
 #include "externals/Dpr/UI/UIManager.h"
@@ -234,6 +236,82 @@ static_assert(findMegaStoneCatalog(426) != nullptr);
 constexpr uint32_t kSeUiSelect = 0xb7533038;
 constexpr uint64_t kMegaFlagBit = 34;
 constexpr uint64_t kMegaFlagMask = 1ULL << kMegaFlagBit;
+
+// Wwise FNV-1 32-bit hash (lowercase ASCII) used by AkSoundEngine::GetIDFromString.
+constexpr uint32_t wwiseFnv1Hash(const char* s) {
+    uint32_t h = 2166136261u;
+    for (; *s != '\0'; ++s) {
+        uint8_t c = static_cast<uint8_t>(*s);
+        if (c >= 'A' && c <= 'Z') c = static_cast<uint8_t>(c + ('a' - 'A'));
+        h = (h * 16777619u) ^ c;
+    }
+    return h;
+}
+
+struct WwiseCryRemapEntry {
+    uint32_t missingMegaEventId;
+    uint32_t baseFormEventId;
+};
+
+// All 17 Legends: Z-A Mega Evolutions whose Play_PV_{sp:03d}_{form:02d}_{00,01,02} Wwise events
+// do not exist in Delphis_Main.bnk (the other 49 Megas have native Mega cry events).
+#define ZA_CRY_REMAP_TRIPLE(sp, fm) \
+    { wwiseFnv1Hash("Play_PV_" #sp "_" #fm "_00"), wwiseFnv1Hash("Play_PV_" #sp "_00_00") }, \
+    { wwiseFnv1Hash("Play_PV_" #sp "_" #fm "_01"), wwiseFnv1Hash("Play_PV_" #sp "_00_01") }, \
+    { wwiseFnv1Hash("Play_PV_" #sp "_" #fm "_02"), wwiseFnv1Hash("Play_PV_" #sp "_00_02") }
+
+constexpr WwiseCryRemapEntry kMissingMegaCryRemaps[] = {
+    ZA_CRY_REMAP_TRIPLE(026, 02), // Mega Raichu Y
+    ZA_CRY_REMAP_TRIPLE(036, 01), // Mega Clefable
+    ZA_CRY_REMAP_TRIPLE(071, 01), // Mega Victreebel
+    ZA_CRY_REMAP_TRIPLE(121, 01), // Mega Starmie
+    ZA_CRY_REMAP_TRIPLE(149, 01), // Mega Dragonite
+    ZA_CRY_REMAP_TRIPLE(154, 01), // Mega Meganium
+    ZA_CRY_REMAP_TRIPLE(160, 01), // Mega Feraligatr
+    ZA_CRY_REMAP_TRIPLE(227, 01), // Mega Skarmory
+    ZA_CRY_REMAP_TRIPLE(358, 01), // Mega Chimecho
+    ZA_CRY_REMAP_TRIPLE(359, 02), // Mega Absol Z
+    ZA_CRY_REMAP_TRIPLE(398, 01), // Mega Staraptor
+    ZA_CRY_REMAP_TRIPLE(445, 02), // Mega Garchomp Z
+    ZA_CRY_REMAP_TRIPLE(448, 02), // Mega Lucario Z
+    ZA_CRY_REMAP_TRIPLE(478, 01), // Mega Froslass
+    ZA_CRY_REMAP_TRIPLE(485, 01), // Mega Heatran
+    ZA_CRY_REMAP_TRIPLE(491, 01), // Mega Darkrai
+    ZA_CRY_REMAP_TRIPLE(609, 01), // Mega Chandelure
+};
+#undef ZA_CRY_REMAP_TRIPLE
+
+constexpr uint32_t remapMissingMegaCryEvent(uint32_t eventId) {
+    for (const auto& entry : kMissingMegaCryRemaps) {
+        if (entry.missingMegaEventId == eventId) {
+            return entry.baseFormEventId;
+        }
+    }
+    return eventId;
+}
+
+constexpr bool validateMissingMegaCryRemaps() {
+    constexpr size_t kCount = sizeof(kMissingMegaCryRemaps) / sizeof(kMissingMegaCryRemaps[0]);
+    if (kCount != 51) return false;
+    for (size_t i = 0; i < kCount; ++i) {
+        if (kMissingMegaCryRemaps[i].missingMegaEventId == 0 ||
+            kMissingMegaCryRemaps[i].baseFormEventId == 0 ||
+            kMissingMegaCryRemaps[i].missingMegaEventId == kMissingMegaCryRemaps[i].baseFormEventId) {
+            return false;
+        }
+        for (size_t j = i + 1; j < kCount; ++j) {
+            if (kMissingMegaCryRemaps[i].missingMegaEventId == kMissingMegaCryRemaps[j].missingMegaEventId) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+static_assert(validateMissingMegaCryRemaps());
+static_assert(remapMissingMegaCryEvent(0xaedf06d9u) == 0xd92f2aefu); // Mega Raichu Y _00
+static_assert(remapMissingMegaCryEvent(0xda013754u) == 0xdd9d137fu); // Mega Dragonite _00
+static_assert(remapMissingMegaCryEvent(0x6d447eedu) == 0xf79539c3u); // Mega Lucario Z _00
+static_assert(remapMissingMegaCryEvent(0x9db32b73u) == 0x183b80a8u); // Mega Chandelure _00
 
 constexpr const MegaSpeciesEntry* findMegaByStone(int species, int originalForm, int heldItem) {
     // Guard: heldItem == 0 must NEVER match move-triggered Mega Rayquaza (stoneItemId == 0).
@@ -1571,6 +1649,40 @@ HOOK_DEFINE_TRAMPOLINE(CalcTool$$GetTokuseiNo) {
     }
 };
 
+HOOK_DEFINE_TRAMPOLINE(AudioInstance$$Play) {
+    static Audio::AudioInstance* Callback(
+        Audio::AudioInstance::Object* __this,
+        UnityEngine::Events::UnityAction::Object* onFinished,
+        bool isManualRemoved,
+        const void* methodInfo) {
+        if (__this != nullptr) {
+            __this->fields._playEventId = mega::remapMissingMegaCryEvent(__this->fields._playEventId);
+        }
+        return Orig(__this, onFinished, isManualRemoved, methodInfo);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(AudioManager$$PostEvent) {
+    static uint32_t Callback(
+        Audio::AudioManager::Object* __this,
+        uint32_t eventId,
+        uint32_t callbackFlags,
+        bool isThroughSameEvent,
+        const void* methodInfo) {
+        return Orig(__this, mega::remapMissingMegaCryEvent(eventId), callbackFlags, isThroughSameEvent, methodInfo);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(AudioManager$$PlaySe) {
+    static UnityEngine::Transform::Object* Callback(
+        Audio::AudioManager::Object* __this,
+        uint32_t playEventId,
+        void* onFinished,
+        const void* methodInfo) {
+        return Orig(__this, mega::remapMissingMegaCryEvent(playEventId), onFinished, methodInfo);
+    }
+};
+
 HOOK_DEFINE_TRAMPOLINE(SubContents_Utils$$PlayVoice) {
     static Audio::AudioInstance::Object* Callback(
         int32_t monsNo, int32_t formNo, int32_t voiceNo,
@@ -2306,6 +2418,9 @@ void installSharedPostInitHooks() {
     PersonalSystem$$GetGrowTable::InstallAtOffset(0x024a1790);
     PersonalSystem$$LoadEvolutionTable::InstallAtOffset(0x024a2240);
     CalcTool$$GetTokuseiNo::InstallAtOffset(0x024ae1f0);
+    AudioInstance$$Play::InstallAtOffset(0x021273d0);
+    AudioManager$$PostEvent::InstallAtOffset(0x021eb100);
+    AudioManager$$PlaySe::InstallAtOffset(0x021eb8d0);
     SubContents_Utils$$PlayVoice::InstallAtOffset(0x01864180);
     SubContents_Utils$$GetPokemonAssetbundleName::InstallAtOffset(0x0186b360);
     DataManager$$GetPokemonCatalog::InstallAtOffset(0x02cc76a0);
