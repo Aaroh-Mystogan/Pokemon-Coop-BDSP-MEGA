@@ -796,14 +796,21 @@ void StartNetwork() {
     Trace("[coop] battle sync hooks installed");
     nn::os::InitializeMutex(&gSendMutex, false, 0);
     nn::os::InitializeMutex(&gRemoteMutex, false, 0);
-    // Priority 44: below the game's main and render threads.
-    if (nn::Result(nn::os::CreateThread(&gSendThread, sendThreadMain, nullptr, gSendStack, sizeof(gSendStack), 44)).isSuccess()) {
+    // nn::os priorities run 0 (highest) to 31 (lowest); the game's threads use
+    // the default, 16. 24 keeps ours below the game so it never stutters.
+    // (The kernel's 0-63 scale doesn't apply here: 44 aborted the game.)
+    constexpr int kThreadPriority = 24;
+    if (nn::Result(nn::os::CreateThread(&gSendThread, sendThreadMain, nullptr, gSendStack, sizeof(gSendStack), kThreadPriority)).isSuccess()) {
         nn::os::SetThreadNamePointer(&gSendThread, "coop-send");
         nn::os::StartThread(&gSendThread);
+    } else {
+        Trace("[coop] couldn't create the send thread");
     }
-    if (nn::Result(nn::os::CreateThread(&gRecvThread, recvThreadMain, nullptr, gRecvStack, sizeof(gRecvStack), 44)).isSuccess()) {
+    if (nn::Result(nn::os::CreateThread(&gRecvThread, recvThreadMain, nullptr, gRecvStack, sizeof(gRecvStack), kThreadPriority)).isSuccess()) {
         nn::os::SetThreadNamePointer(&gRecvThread, "coop-recv");
         nn::os::StartThread(&gRecvThread);
+    } else {
+        Trace("[coop] couldn't create the receive thread");
     }
     Trace("[coop] network threads started");
 }
