@@ -556,8 +556,10 @@ function renderGame(g) {
       h("button", { class: "btn small ghost", onclick: () => browse(pickable[c.id]) }, c.ok ? "Change" : "Browse"),
       h("button", { class: "btn small ghost", title: "Paste the full path instead", onclick: () => pastePath(pickable[c.id]) }, "Paste path")) : null)));
   renderCoopStatus(g);
-  $("play-btn").disabled = !g.ready || busy.play;
-  $("play-sub").textContent = g.ready ? "Starts Ryujinx with your mods." : "Fix the ✕ items to play.";
+  const installing = busy.install || g.installing_mods;
+  $("play-btn").disabled = !g.ready || busy.play || installing;
+  $("play-sub").textContent = installing ? "Wait: the mods are still downloading." : g.ready ? "Starts Ryujinx with your mods." : "Fix the ✕ items to play.";
+  $("install-mods-btn").disabled = installing || busy.play;
 }
 
 // The game's co-op client: online status comes from the room's player list,
@@ -659,10 +661,12 @@ $("detect").onclick = async (e) => {
 $("mods-btn").onclick = () => act("/api/game/mods", {});
 $("install-mods-btn").onclick = async () => {
   const btn = $("install-mods-btn");
+  busy.install = true;
   btn.disabled = true; btn.textContent = "Installing…";
+  $("play-btn").disabled = true; $("play-sub").textContent = "Wait: the mods are still downloading.";
   try { const r = await api("/api/game/install-mods", {}); toast(r.message || "Mods installed", true); }
   catch (err) { toast(err.message); }
-  finally { btn.disabled = false; btn.textContent = "Install / update mods"; }
+  finally { busy.install = false; btn.textContent = "Install / update mods"; poll(); }
 };
 $("copy-log-btn").onclick = async () => {
   try { await navigator.clipboard.writeText($("coop-lines").textContent); toast("Co-op log copied", true); }

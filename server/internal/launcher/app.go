@@ -39,16 +39,17 @@ type App struct {
 	token string
 	Quit  chan struct{}
 
-	mu       sync.Mutex
-	cfg      config.Client
-	host     *hosting
-	hostErr  string
-	player   *Player
-	joinErr  string
-	logs     []LogLine
-	logSeq   int
-	lastPoll time.Time
-	quitOnce sync.Once
+	mu             sync.Mutex
+	installingMods bool // Install / update mods is running: PLAY waits
+	cfg            config.Client
+	host           *hosting
+	hostErr        string
+	player         *Player
+	joinErr        string
+	logs           []LogLine
+	logSeq         int
+	lastPoll       time.Time
+	quitOnce       sync.Once
 }
 
 type hosting struct {
@@ -277,6 +278,9 @@ func (a *App) state() stateView {
 	st.Host.Firewall = firewallView{Supported: firewallSupported, OK: true}
 	st.Tailscale = cachedTailscale()
 	st.Game = gameView(cfg)
+	a.mu.Lock()
+	st.Game.InstallingMods = a.installingMods
+	a.mu.Unlock()
 	if h != nil {
 		st.Host.Running = true
 		st.Host.SinceSec = int64(time.Since(h.started).Seconds())
@@ -546,8 +550,18 @@ func (a *App) Handler() http.Handler {
 	})
 	api("/api/game/install-mods", func(r *http.Request) (any, error) {
 		a.mu.Lock()
+		if a.installingMods {
+			a.mu.Unlock()
+			return nil, fmt.Errorf("Already installing the mods")
+		}
+		a.installingMods = true
 		data := ryujinxDataDir(a.cfg.Ryujinx)
 		a.mu.Unlock()
+		defer func() {
+			a.mu.Lock()
+			a.installingMods = false
+			a.mu.Unlock()
+		}()
 		msg, err := installMods(data, a.logf)
 		if err != nil {
 			a.logf("Installing mods failed: %v", err)
@@ -557,6 +571,10 @@ func (a *App) Handler() http.Handler {
 	})
 	api("/api/game/play", func(r *http.Request) (any, error) {
 		a.mu.Lock()
+		if a.installingMods {
+			a.mu.Unlock()
+			return nil, fmt.Errorf("Wait until the mods finish downloading, then press PLAY")
+		}
 		c := a.cfg
 		if c.Address == "" && a.host != nil {
 			c.Address = fmt.Sprintf("127.0.0.1:%d", a.host.port)

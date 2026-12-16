@@ -461,3 +461,56 @@ func TestInstallModsPutsFilesInLumiAndMovesDuplicates(t *testing.T) {
 		t.Fatal("failed install touched the files")
 	}
 }
+
+func TestPlayWaitsWhileModsInstall(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release // hold the download open
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	old := ModsURL
+	ModsURL = srv.URL + "/"
+	defer func() { ModsURL = old }()
+
+	dir := t.TempDir()
+	app, err := New(Options{ConfigPath: filepath.Join(dir, "coop.ini"), DataPath: filepath.Join(dir, "data.json"), HostPort: freePort(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	ryu := filepath.Join(data, "Ryujinx.exe")
+	os.WriteFile(ryu, []byte("x"), 0o644)
+	os.MkdirAll(filepath.Join(data, "portable", "mods", "contents", BDSPTitleID, "Luminescent Platinum", "exefs"), 0o755)
+	os.WriteFile(filepath.Join(data, "portable", "mods", "contents", BDSPTitleID, "Luminescent Platinum", "exefs", "subsdk1"), []byte("x"), 0o644)
+	app.setGamePaths("ryujinx", ryu)
+	h := app.Handler()
+
+	post := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1"+path, strings.NewReader("{}"))
+		req.Header.Set("X-Coop-Token", app.Token())
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	done := make(chan *httptest.ResponseRecorder)
+	go func() { done <- post("/api/game/install-mods") }()
+	deadline := time.Now().Add(2 * time.Second)
+	for !app.state().Game.InstallingMods {
+		if time.Now().After(deadline) {
+			t.Fatal("install never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if rec := post("/api/game/play"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "finish downloading") {
+		t.Fatalf("PLAY during install: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("/api/game/install-mods"); !strings.Contains(rec.Body.String(), "Already installing") {
+		t.Fatalf("second install: %s", rec.Body.String())
+	}
+	close(release)
+	<-done
+	if app.state().Game.InstallingMods {
+		t.Fatal("still marked as installing")
+	}
+}

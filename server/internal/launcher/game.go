@@ -37,6 +37,8 @@ type GameView struct {
 	CoopLogAge int      `json:"coop_log_age_sec"` // seconds since that log changed; -1 = no log
 	// True when your game is connected to the room (seen in the room's player list).
 	GameOnline bool `json:"game_online"`
+	// True while Install / update mods is downloading and copying files.
+	InstallingMods bool `json:"installing_mods"`
 }
 
 // ryujinxDataDir is where Ryujinx keeps keys, mods and the SD card. A
