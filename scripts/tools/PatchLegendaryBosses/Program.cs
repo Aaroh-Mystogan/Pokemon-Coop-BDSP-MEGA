@@ -15,6 +15,7 @@ internal static class Program
 
     private const int RedOrb = 534;
     private const int BlueOrb = 535;
+    private const int FullRestore = 23;
 
     private sealed record MonSpec(
         string Name, int MonsNo, int FormNo, int ItemId, int AbilityId, int NatureId, bool IsSpecial,
@@ -247,6 +248,24 @@ internal static class Program
             }
         }
 
+        // 7. Give every Elite Four (BIGFOUR) entry 1 Full Restore (item ID 23) in UseItem1
+        int e4FullRestores = 0;
+        for (int tid = 0; tid < tdArr.Count; tid++)
+        {
+            var td = tdArr[tid];
+            int typeId = td["TypeID"].AsInt;
+            string tlbl = typeLabels.TryGetValue(typeId, out var tl) ? tl : "";
+            string nl = td["NameLabel"].AsString;
+            if (nl.Contains("BIGFOUR") || tlbl.Contains("BIGFOUR"))
+            {
+                td["UseItem1"].AsInt = FullRestore;
+                td["UseItem2"].AsInt = 0;
+                td["UseItem3"].AsInt = 0;
+                td["UseItem4"].AsInt = 0;
+                e4FullRestores++;
+            }
+        }
+
         ttInfo.SetNewData(ttBf);
 
         // Save LZ4-packed bundle to both romfs-delta and romfs
@@ -270,7 +289,7 @@ internal static class Program
 
         File.WriteAllBytes(DeltaMasterPath, finalBytes);
         File.WriteAllBytes(RomfsMasterPath, finalBytes);
-        Console.WriteLine($"Patched {patchedSlots} legendary boss slots + equipped {primalOrbsEquipped} Primal Orbs ({finalBytes.Length:N0} bytes).");
+        Console.WriteLine($"Patched {patchedSlots} legendary boss slots + equipped {primalOrbsEquipped} Primal Orbs + gave 1 Full Restore to {e4FullRestores} Elite Four entries ({finalBytes.Length:N0} bytes).");
 
         // Fresh round-trip verification
         var all35 = new HashSet<int> {
@@ -282,6 +301,8 @@ internal static class Program
         int foundBalls = 0;
         int aaronShaymin = 0;
         int unequippedPrimals = 0;
+        int verifiedE4FullRestores = 0;
+        int invalidE4Items = 0;
 
         var vam = new AssetsManager();
         var vbun = vam.LoadBundleFile(RomfsMasterPath, true);
@@ -305,6 +326,14 @@ internal static class Program
                 {
                     int typeId = vtd[tid]["TypeID"].AsInt;
                     string tlbl = (typeId >= 0 && typeId < vtt.Count) ? vtt[typeId]["LabelTrType"].AsString : "";
+                    string nl = vtd[tid]["NameLabel"].AsString;
+                    if (nl.Contains("BIGFOUR") || tlbl.Contains("BIGFOUR"))
+                    {
+                        if (vtd[tid]["UseItem1"].AsInt == FullRestore && vtd[tid]["UseItem2"].AsInt == 0 && vtd[tid]["UseItem3"].AsInt == 0 && vtd[tid]["UseItem4"].AsInt == 0)
+                            verifiedE4FullRestores++;
+                        else
+                            invalidE4Items++;
+                    }
                     for (int s = 1; s <= 6; s++)
                     {
                         int m = vtp[tid][$"P{s}MonsNo"].AsInt;
@@ -328,8 +357,10 @@ internal static class Program
             throw new InvalidOperationException($"Found {unequippedPrimals} Kyogre/Groudon without Primal Orbs!");
         if (foundBalls != 40)
             throw new InvalidOperationException($"Expected 40 Mega Stone Poké Balls intact, found {foundBalls}!");
+        if (invalidE4Items > 0 || verifiedE4FullRestores == 0)
+            throw new InvalidOperationException($"Elite Four Full Restore check failed: verified={verifiedE4FullRestores}, invalid={invalidE4Items}");
 
-        Console.WriteLine($"[PASS] Round-trip verified: 35/35 Gen 1-4 Legendaries used, 0 Aaron Shaymin, 0 unequipped Kyogre/Groudon, {foundBalls}/40 Mega Stone Poké Balls intact!");
+        Console.WriteLine($"[PASS] Round-trip verified: 35/35 Gen 1-4 Legendaries used, 0 Aaron Shaymin, 0 unequipped Kyogre/Groudon, {foundBalls}/40 Mega Stone Poké Balls intact, {verifiedE4FullRestores} Elite Four entries with 1 Full Restore!");
         return 0;
     }
 }
