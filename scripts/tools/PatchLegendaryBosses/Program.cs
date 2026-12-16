@@ -16,6 +16,8 @@ internal static class Program
     private const int RedOrb = 534;
     private const int BlueOrb = 535;
     private const int FullRestore = 23;
+    private const int HyperPotion = 25;
+    private const int SuperPotion = 26;
 
     private sealed record MonSpec(
         string Name, int MonsNo, int FormNo, int ItemId, int AbilityId, int NatureId, bool IsSpecial,
@@ -266,6 +268,36 @@ internal static class Program
             }
         }
 
+        // 8. Give every Gym Leader (_TR_LEADER1..8) 1 healing item scaled by encounter max level:
+        //    <=35: Super Potion (26) [Roark L16, Gardenia L26, Fantina L33]
+        //    36-59: Hyper Potion (25) [Maylene L39, Wake L44, Byron L53, Candice L56]
+        //    >=60: Full Restore (23) [Volkner L62 & all post-game rematches L75-100]
+        int gymSuper = 0, gymHyper = 0, gymFull = 0;
+        for (int tid = 0; tid < tdArr.Count && tid < tpArr.Count; tid++)
+        {
+            var td = tdArr[tid];
+            int typeId = td["TypeID"].AsInt;
+            string tlbl = typeLabels.TryGetValue(typeId, out var tl) ? tl : "";
+            string nl = td["NameLabel"].AsString;
+            if (nl.Contains("_TR_LEADER") || tlbl.Contains("_TR_LEADER"))
+            {
+                int maxLv = 0;
+                for (int s = 1; s <= 6; s++)
+                {
+                    if (tpArr[tid][$"P{s}MonsNo"].AsInt > 0)
+                        maxLv = Math.Max(maxLv, tpArr[tid][$"P{s}Level"].AsInt);
+                }
+                int healItem = maxLv <= 35 ? SuperPotion : (maxLv <= 59 ? HyperPotion : FullRestore);
+                td["UseItem1"].AsInt = healItem;
+                td["UseItem2"].AsInt = 0;
+                td["UseItem3"].AsInt = 0;
+                td["UseItem4"].AsInt = 0;
+                if (healItem == SuperPotion) gymSuper++;
+                else if (healItem == HyperPotion) gymHyper++;
+                else gymFull++;
+            }
+        }
+
         ttInfo.SetNewData(ttBf);
 
         // Save LZ4-packed bundle to both romfs-delta and romfs
@@ -289,7 +321,7 @@ internal static class Program
 
         File.WriteAllBytes(DeltaMasterPath, finalBytes);
         File.WriteAllBytes(RomfsMasterPath, finalBytes);
-        Console.WriteLine($"Patched {patchedSlots} legendary boss slots + equipped {primalOrbsEquipped} Primal Orbs + gave 1 Full Restore to {e4FullRestores} Elite Four entries ({finalBytes.Length:N0} bytes).");
+        Console.WriteLine($"Patched {patchedSlots} legendary boss slots + equipped {primalOrbsEquipped} Primal Orbs + gave 1 Full Restore to {e4FullRestores} E4 entries + Gym Leaders (Super={gymSuper}, Hyper={gymHyper}, FullRestore={gymFull}) ({finalBytes.Length:N0} bytes).");
 
         // Fresh round-trip verification
         var all35 = new HashSet<int> {
@@ -303,6 +335,8 @@ internal static class Program
         int unequippedPrimals = 0;
         int verifiedE4FullRestores = 0;
         int invalidE4Items = 0;
+        int verifiedGymItems = 0;
+        int invalidGymItems = 0;
 
         var vam = new AssetsManager();
         var vbun = vam.LoadBundleFile(RomfsMasterPath, true);
@@ -334,6 +368,18 @@ internal static class Program
                         else
                             invalidE4Items++;
                     }
+                    if (nl.Contains("_TR_LEADER") || tlbl.Contains("_TR_LEADER"))
+                    {
+                        int maxLv = 0;
+                        for (int s = 1; s <= 6; s++)
+                            if (vtp[tid][$"P{s}MonsNo"].AsInt > 0)
+                                maxLv = Math.Max(maxLv, vtp[tid][$"P{s}Level"].AsInt);
+                        int expected = maxLv <= 35 ? SuperPotion : (maxLv <= 59 ? HyperPotion : FullRestore);
+                        if (vtd[tid]["UseItem1"].AsInt == expected && vtd[tid]["UseItem2"].AsInt == 0 && vtd[tid]["UseItem3"].AsInt == 0 && vtd[tid]["UseItem4"].AsInt == 0)
+                            verifiedGymItems++;
+                        else
+                            invalidGymItems++;
+                    }
                     for (int s = 1; s <= 6; s++)
                     {
                         int m = vtp[tid][$"P{s}MonsNo"].AsInt;
@@ -359,8 +405,10 @@ internal static class Program
             throw new InvalidOperationException($"Expected 40 Mega Stone Poké Balls intact, found {foundBalls}!");
         if (invalidE4Items > 0 || verifiedE4FullRestores == 0)
             throw new InvalidOperationException($"Elite Four Full Restore check failed: verified={verifiedE4FullRestores}, invalid={invalidE4Items}");
+        if (invalidGymItems > 0 || verifiedGymItems == 0)
+            throw new InvalidOperationException($"Gym Leader healing item check failed: verified={verifiedGymItems}, invalid={invalidGymItems}");
 
-        Console.WriteLine($"[PASS] Round-trip verified: 35/35 Gen 1-4 Legendaries used, 0 Aaron Shaymin, 0 unequipped Kyogre/Groudon, {foundBalls}/40 Mega Stone Poké Balls intact, {verifiedE4FullRestores} Elite Four entries with 1 Full Restore!");
+        Console.WriteLine($"[PASS] Round-trip verified: 35/35 Gen 1-4 Legendaries used, 0 Aaron Shaymin, 0 unequipped Kyogre/Groudon, {foundBalls}/40 Mega Stone Poké Balls intact, {verifiedE4FullRestores} E4 + {verifiedGymItems} Gym Leader entries verified!");
         return 0;
     }
 }
