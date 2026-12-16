@@ -71,6 +71,11 @@
   .btn.big { padding: 14px 18px; font-size: 16px; width: 100%; border-radius: 12px; }
   .play { padding: 18px; font-size: 20px; letter-spacing: 1px; background: linear-gradient(135deg, var(--red) 0%, #ff7a45 100%); color: #fff; border-radius: 14px; box-shadow: 0 10px 30px #ef4b4b55; }
   .play:disabled { background: #26344a; box-shadow: none; color: var(--muted); }
+  .install { background: linear-gradient(135deg, #3b82f6 0%, #22c1c3 100%); color: #fff; font-size: 17px; letter-spacing: .5px; box-shadow: 0 8px 24px #3b82f655; }
+  .install:hover { filter: brightness(1.08); background: linear-gradient(135deg, #3b82f6 0%, #22c1c3 100%); }
+  .install:disabled { background: #26344a; box-shadow: none; color: var(--muted); }
+  .install.needed { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 8px 24px #3b82f655; } 50% { box-shadow: 0 0 0 6px #3b82f688, 0 8px 28px #3b82f6aa; } }
 
   /* host/join blocks */
   .mode { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -204,6 +209,10 @@
       </div>
       <div id="host-detail"></div>
     </section>
+    <section class="card">
+      <h2>Legendaries <span class="right">one of each per room</span></h2>
+      <div class="legends" id="legends"></div>
+    </section>
   </div>
 
   <!-- ============ column 2: players + chat ============ -->
@@ -247,18 +256,13 @@
         <pre id="coop-lines" style="margin:8px 0 0; max-height:160px; overflow:auto; white-space:pre-wrap; font-family:Consolas,ui-monospace,monospace; font-size:11.5px; color:var(--muted)"></pre>
         <div class="row" style="margin-top:6px; justify-content:flex-end"><button class="btn ghost small" id="copy-log-btn" title="Copy these lines to send when something goes wrong">Copy log</button></div>
       </div>
+      <button class="btn install big" id="install-mods-btn" title="Download the newest Mega and co-op mod files and put them in place">⬇ Install / update mods</button>
+      <div class="sub" id="install-sub" style="margin:6px 2px 12px">Gets the newest Mega and co-op mods. Press it before playing, and again after updates.</div>
       <button class="btn play big" id="play-btn">▶ PLAY</button>
       <div class="row" style="margin-top:10px; justify-content: space-between">
         <span class="sub" id="play-sub"></span>
-        <span class="row" style="gap:6px">
-          <button class="btn small" id="install-mods-btn" title="Download the newest Mega and co-op mod files and put them in place">Install / update mods</button>
-          <button class="btn ghost small" id="mods-btn">Open mods folder</button>
-        </span>
+        <button class="btn ghost small" id="mods-btn">Open mods folder</button>
       </div>
-    </section>
-    <section class="card">
-      <h2>Legendaries <span class="right">one of each per room</span></h2>
-      <div class="legends" id="legends"></div>
     </section>
     <section class="card">
       <h2>Badges</h2>
@@ -559,7 +563,11 @@ function renderGame(g) {
   const installing = busy.install || g.installing_mods;
   $("play-btn").disabled = !g.ready || busy.play || installing;
   $("play-sub").textContent = installing ? "Wait: the mods are still downloading." : g.ready ? "Starts Ryujinx with your mods." : "Fix the ✕ items to play.";
-  $("install-mods-btn").disabled = installing || busy.play;
+  const modsBtn = $("install-mods-btn");
+  modsBtn.disabled = installing || busy.play;
+  const modsMissing = g.checks.some(c => (c.id === "mega" || c.id === "coop") && !c.ok);
+  modsBtn.classList.toggle("needed", modsMissing && !installing);
+  if (!busy.install) modsBtn.textContent = installing ? "Installing…" : modsMissing ? "⬇ Install mods (needed)" : "⬇ Install / update mods";
 }
 
 // The game's co-op client: online status comes from the room's player list,
@@ -666,7 +674,7 @@ $("install-mods-btn").onclick = async () => {
   $("play-btn").disabled = true; $("play-sub").textContent = "Wait: the mods are still downloading.";
   try { const r = await api("/api/game/install-mods", {}); toast(r.message || "Mods installed", true); }
   catch (err) { toast(err.message); }
-  finally { busy.install = false; btn.textContent = "Install / update mods"; poll(); }
+  finally { busy.install = false; btn.textContent = "⬇ Install / update mods"; poll(); }
 };
 $("copy-log-btn").onclick = async () => {
   try { await navigator.clipboard.writeText($("coop-lines").textContent); toast("Co-op log copied", true); }
