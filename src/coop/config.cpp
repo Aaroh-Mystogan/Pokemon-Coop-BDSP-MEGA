@@ -28,20 +28,13 @@ void trim(char* s) {
 
 const char* gRoot = nullptr;
 
-// Only the network thread calls this. We always mount the SD card under our
-// own name. Never ask the file system about a mount that might not exist (such
-// as "sd:"): for an unknown mount name it aborts the whole game instead of
-// returning an error. If our mount fails, the co-op files are simply skipped.
-bool gTriedMount = false;
-
-const char* sdRoot() {
-    if (gTriedMount) return gRoot;
-    gTriedMount = true;
-    nn::Result r = nn::fs::MountSdCardForDebug("coopsd");
-    Trace("[coop] mounting the SD card as coopsd: -> 0x%x", r.value);
-    gRoot = r.isSuccess() ? "coopsd:" : nullptr;
-    return gRoot;
-}
+// The game has no permission to use the SD card (its main.npdm doesn't grant
+// it; mounting fails with 0x320002), so there's nowhere to write files. The
+// co-op log goes to Ryujinx's own log instead (Trace), and the settings come
+// from the game's read-only files (see LoadSettings). Never ask the file
+// system about a mount that doesn't exist: for an unknown mount name it
+// aborts the whole game instead of returning an error.
+const char* sdRoot() { return gRoot; }
 
 void copyField(char* dst, size_t cap, const char* src) {
     strncpy(dst, src, cap - 1);
@@ -63,11 +56,11 @@ bool LoadSettings(Settings& out) {
     out = Settings{};
     nn::fs::FileHandle h{};
     char path[96];
-    SdPath(path, sizeof(path), "config/pokemon-coop.ini");
-    if (path[0] == 0) {
-        Log("Can't reach the SD card, so the co-op settings can't be read");
-        return false;
-    }
+    // The co-op app writes this file into a small Ryujinx mod
+    // (mods/contents/0100000011d90000/PokemonCoopSettings/romfs/coop/), which
+    // Ryujinx layers onto the game's files at launch. "rom:" is the game's own
+    // mount of those files, so it always exists.
+    snprintf(path, sizeof(path), "%s", "rom:/coop/pokemon-coop.ini");
     if (nn::Result(nn::fs::OpenFile(&h, path, nn::fs::OpenMode_Read)).isFailure()) {
         Log("No %s yet (press PLAY in the co-op app to create it)", path);
         return false;
