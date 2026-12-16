@@ -66,3 +66,30 @@ jobs:
         with:
           name: coop-server-linux
           path: server/dist/linux/
+
+  # Publish the apps as zips anyone can download without a GitHub account
+  # (links in server/README.md).
+  publish:
+    needs: test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/coop-server' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Zip the apps
+        run: |
+          set -e
+          chmod +x "art/pokemon-coop-mac-apple-silicon/Pokemon Co-op" "art/pokemon-coop-mac-intel/Pokemon Co-op" art/pokemon-coop-mac-*/coop-*
+          (cd art/pokemon-coop-windows && zip -qr ../../PokemonCoop-Windows.zip .)
+          (cd art/pokemon-coop-mac-apple-silicon && zip -qr ../../PokemonCoop-Mac-AppleSilicon.zip .)
+          (cd art/pokemon-coop-mac-intel && zip -qr ../../PokemonCoop-Mac-Intel.zip .)
+      - name: Publish to the mods-latest branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish_mod.sh PokemonCoop-Windows.zip=PokemonCoop-Windows.zip PokemonCoop-Mac-AppleSilicon.zip=PokemonCoop-Mac-AppleSilicon.zip PokemonCoop-Mac-Intel.zip=PokemonCoop-Mac-Intel.zip

@@ -1,51 +1,68 @@
 #!/usr/bin/env bash
-# Publish one built mod file to the mods-latest branch, where the co-op app's
-# "Install / update mods" button downloads it from:
+# Publish built files to the mods-latest branch, where the co-op app's
+# "Install / update mods" button and the download links in the README get them:
 #   https://raw.githubusercontent.com/<repo>/mods-latest/<file>
-# Usage: publish_mod.sh <file name in the branch> <path to the built file>
+# Usage: publish_mod.sh <name>=<path to built file> [<name>=<path> ...]
 # Needs GH_TOKEN (contents: write) and GITHUB_REPOSITORY / GITHUB_SHA / GITHUB_REF_NAME.
+#
+# The branch keeps only one commit (the current files), replaced each time,
+# so storing builds there doesn't make the repository grow with every push.
 set -euo pipefail
-name="$1"
-src="$(realpath "$2")"
 url="${PUBLISH_URL:-https://x-access-token:${GH_TOKEN:-}@github.com/${GITHUB_REPOSITORY:-}.git}"  # PUBLISH_URL: for testing
 work="$(mktemp -d)"
-git config --global user.name "github-actions[bot]"
-git config --global user.email "41898299+github-actions[bot]@users.noreply.github.com"
+declare -a pairs=()
+for arg in "$@"; do pairs+=("${arg%%=*}=$(realpath "${arg#*=}")"); done
 
-for attempt in 1 2 3 4 5; do  # the Mega and co-op builds publish at about the same time
+for attempt in 1 2 3 4 5; do  # several builds publish at about the same time
   rm -rf "$work/pub"
   git init -q "$work/pub"
   cd "$work/pub"
+  git config user.name "github-actions[bot]"
+  git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
   git remote add origin "$url"
+  lease=""
   if git fetch -q --depth 1 origin mods-latest 2>/dev/null; then
-    git checkout -q -b mods-latest FETCH_HEAD
-  else
-    git checkout -q --orphan mods-latest
+    lease="$(git rev-parse FETCH_HEAD)"
+    git checkout -q FETCH_HEAD -- . 2>/dev/null || true  # keep the other builds' files
   fi
-  cp "$src" "$name"
-  NAME="$name" python3 - <<'PY'
+  names=()
+  for pair in "${pairs[@]}"; do
+    name="${pair%%=*}"; src="${pair#*=}"
+    cp "$src" "$name"
+    names+=("$name")
+  done
+  NAMES="${names[*]}" python3 - <<'PY'
 import json, os, datetime
 path = "manifest.json"
 try:
     man = json.load(open(path))
 except Exception:
     man = {}
-man.setdefault("files", {})[os.environ["NAME"]] = {
-    "commit": os.environ["GITHUB_SHA"],
-    "branch": os.environ["GITHUB_REF_NAME"],
-    "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-}
+when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+for name in os.environ["NAMES"].split():
+    man.setdefault("files", {})[name] = {
+        "commit": os.environ["GITHUB_SHA"],
+        "branch": os.environ["GITHUB_REF_NAME"],
+        "built": when,
+    }
 json.dump(man, open(path, "w"), indent=2, sort_keys=True)
 PY
   cat > README.md <<'MD'
-Built mod files for the Pokemon Co-op app's **Install / update mods** button.
-Made automatically by GitHub Actions from `feature/coop-server` / `main`; see manifest.json for which commit built each file.
+Built files for Pokemon Co-op, made automatically by GitHub Actions from `feature/coop-server` / `main`.
+- `PokemonCoop-Windows.zip`, `PokemonCoop-Mac-AppleSilicon.zip`, `PokemonCoop-Mac-Intel.zip`: the app.
+- `subsdk2` (Mega) and `subsdk3` (co-op): the game mods, installed by the app's **Install / update mods** button.
+
+manifest.json says which commit built each file. This branch only ever holds the newest files.
 MD
   git add -A
-  if git diff --cached --quiet; then echo "nothing new to publish"; exit 0; fi
-  git commit -qm "${name} from ${GITHUB_SHA:0:7} (${GITHUB_REF_NAME})"
-  if git push -q origin HEAD:mods-latest; then echo "published ${name}"; exit 0; fi
+  git commit -qm "Built files: ${names[*]} from ${GITHUB_SHA:0:7} (${GITHUB_REF_NAME})"
+  if [ -n "$lease" ]; then
+    push=(git push -q --force-with-lease="mods-latest:$lease" origin HEAD:mods-latest)
+  else
+    push=(git push -q origin HEAD:mods-latest)
+  fi
+  if "${push[@]}"; then echo "published ${names[*]}"; exit 0; fi
   cd /; sleep $((attempt * 5))
 done
-echo "couldn't publish ${name}" >&2
+echo "couldn't publish ${names[*]}" >&2
 exit 1

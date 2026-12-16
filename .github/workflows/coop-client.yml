@@ -89,4 +89,4 @@ jobs:
       - name: Publish to the mods-latest branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/publish_mod.sh subsdk3 art/exefs/subsdk3
+        run: bash scripts/publish_mod.sh subsdk3=art/exefs/subsdk3
