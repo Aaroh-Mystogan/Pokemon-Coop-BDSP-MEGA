@@ -4,6 +4,20 @@ The N-player shared-world relay described in §6 of the architecture guide. It's
 
 > **Status:** the server and a mock-player simulator are done and tested. The in-game client (the subsdk2/subsdk3 network thread, Phases 2–3) is **not** in this folder. Until that exists, the server has no game to talk to, so `coop-sim` stands in for players.
 
+## Get the app (no Git or Go needed)
+
+Every push to `feature/coop-server` or `main` builds the app and publishes it here:
+- **Windows:** https://github.com/kshiteesh28/Pokemon-Coop-BDSP-MEGA/raw/mods-latest/PokemonCoop-Windows.zip
+- **Mac (Apple Silicon, M1 and newer):** https://github.com/kshiteesh28/Pokemon-Coop-BDSP-MEGA/raw/mods-latest/PokemonCoop-Mac-AppleSilicon.zip
+- **Mac (Intel):** https://github.com/kshiteesh28/Pokemon-Coop-BDSP-MEGA/raw/mods-latest/PokemonCoop-Mac-Intel.zip
+
+Unzip it anywhere and open **Pokemon Co-op**. Then:
+1. Press **Install / update mods**.
+2. **Join** the room.
+3. Press **▶ PLAY**.
+
+To update, download the zip again and replace the files; your `coop.ini` keeps your settings. On a Mac, the first time, right-click **Pokemon Co-op** → **Open**, because the app isn't signed by Apple.
+
 ## The Pokémon Co-op app (recommended)
 
 Double-click **`launcher.bat`** (Windows) or **`launcher-mac.command`** (Mac). It builds the app if Go is installed and opens **Pokémon Co-op** in its own window. Or download the ready-made app from the repo's **Actions** tab → latest "Co-op server" run → **Artifacts**.

@@ -12,7 +12,8 @@ if %errorlevel%==0 (
   )
 )
 if not exist "Pokemon Co-op.exe" (
-  echo "Pokemon Co-op.exe" is missing. Install Go from https://go.dev/dl/ or download the app from GitHub Actions.
+  echo "Pokemon Co-op.exe" is missing. Install Go from https://go.dev/dl/ or download the ready-made app:
+  echo https://github.com/kshiteesh28/Pokemon-Coop-BDSP-MEGA/raw/mods-latest/PokemonCoop-Windows.zip
   pause
   exit /b 1
 )
