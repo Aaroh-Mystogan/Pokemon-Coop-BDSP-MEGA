@@ -488,27 +488,64 @@ void handlePacket(uint8_t type, const uint8_t* p, size_t n) {
     }
 }
 
+// Receives without ever blocking. Ryujinx can't run a blocking receive and a
+// send on the same socket at once: while this thread sat in a blocking Recv,
+// the send thread's packets stalled, the server heard nothing for 5 seconds
+// and dropped us ("Lost connection... reconnecting" every few seconds). So we
+// ask for whatever has arrived (MSG_DONTWAIT), take out complete packets, and
+// nap briefly when there's nothing.
+constexpr int kMsgDontWait = 0x80;  // BSD value; Ryujinx maps it to a non-blocking receive
+
 void recvThreadMain(void*) {
-    static uint8_t payload[kMaxPayload];
+    static uint8_t buf[kHeaderSize + kMaxPayload + 4096];
+    size_t have = 0;
+    int bufFd = -1;
     for (;;) {
         int fd = gFd;
         if (!gConnected || fd < 0) {
-            svcSleepThread(100 * kMs);
+            have = 0;
+            svcSleepThread(50 * kMs);
             continue;
         }
-        uint8_t hdr[kHeaderSize];
-        if (!recvAll(fd, hdr, sizeof(hdr))) {
-            if (gFd == fd) disconnect("connection lost");
+        if (fd != bufFd) {  // new connection: forget leftovers from the old one
+            bufFd = fd;
+            have = 0;
+        }
+        s32 r = nn::socket::Recv(fd, buf + have, sizeof(buf) - have, kMsgDontWait);
+        if (r == 0) {
+            if (gFd == fd) disconnect("the server closed the connection");
             continue;
         }
-        uint16_t magic, plen;
-        memcpy(&magic, hdr, 2);
-        memcpy(&plen, hdr + 4, 2);
-        if (magic != kMagic || plen > kMaxPayload || !recvAll(fd, payload, plen)) {
+        if (r < 0) {  // nothing waiting (or an error the send side will notice)
+            svcSleepThread(5 * kMs);
+            continue;
+        }
+        have += static_cast<size_t>(r);
+
+        size_t off = 0;
+        bool bad = false;
+        while (have - off >= kHeaderSize) {
+            const uint8_t* hdr = buf + off;
+            uint16_t magic, plen;
+            memcpy(&magic, hdr, 2);
+            memcpy(&plen, hdr + 4, 2);
+            if (magic != kMagic || plen > kMaxPayload) {
+                bad = true;
+                break;
+            }
+            if (have - off < kHeaderSize + plen) break;  // rest of this packet hasn't arrived yet
+            handlePacket(hdr[3], hdr + kHeaderSize, plen);
+            off += kHeaderSize + plen;
+        }
+        if (bad) {
+            have = 0;
             if (gFd == fd) disconnect("bad data from server");
             continue;
         }
-        handlePacket(hdr[3], payload, plen);
+        if (off > 0) {
+            memmove(buf, buf + off, have - off);
+            have -= off;
+        }
     }
 }
 
