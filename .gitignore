@@ -54,3 +54,4 @@ scripts/tools/*/obj/
 # Your own game files and dump tools: never commit these
 /gamedump/
 /Il2CppDumper/
+__pycache__/
