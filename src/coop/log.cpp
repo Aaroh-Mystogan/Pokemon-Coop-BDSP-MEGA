@@ -13,7 +13,7 @@
 #include "nn/result.h"
 #include "nn/fs.h"
 #include "nn/os.h"
-#include "nx/kernel/svc.h"
+#include "nx/nx.h"  // extern "C" wrapper: the svc calls are plain C symbols
 
 #include "coop.hpp"
 
