@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fail if a subsdk NSO exports exlaunch's internals.
+"""Fail if a subsdk NSO exports exlaunch's internals, or imports something
+the game doesn't provide.
 
 Every exlaunch module carries its own hook engine. If one module exports it
 (exl::hook::..., exl_main, __fake_heap, ...), the game's loader can link a
@@ -34,7 +35,7 @@ def image(path: Path) -> bytes:
     return bytes(img)
 
 
-def exported(path: Path) -> list[str]:
+def symbols(path: Path) -> tuple[list[str], list[str]]:
     img = image(path)
     mod0 = struct.unpack_from("<I", img, 4)[0]
     if img[mod0 : mod0 + 4] != b"MOD0":
@@ -61,30 +62,45 @@ def exported(path: Path) -> list[str]:
             while not struct.unpack_from("<I", img, chains + (count - symoffset) * 4)[0] & 1:
                 count += 1
             count += 1
-    names = []
+    names, imports = [], []
     for i in range(count):
         name_off, info, _, shndx, _, _ = struct.unpack_from("<IBBHQQ", img, symtab + i * 24)
-        if shndx == 0 or (info >> 4) == 0:  # undefined (an import) or local
-            continue
         name = img[strtab + name_off :].split(b"\0", 1)[0].decode(errors="replace")
-        if name:
+        if not name:
+            continue
+        if shndx == 0:
+            imports.append(name)  # must come from the game or the SDK
+        elif (info >> 4) != 0:
             names.append(name)
-    return names
+    return names, imports
+
+
+# Imports the game and its SDK provide. Anything else is a bug in this module
+# (for example a C function declared without extern "C", or an inline wrapper
+# that was never emitted) and crashes the game when it's first called.
+IMPORT_OK = ("_ZN2nn", "_ZNK2nn", "__syscall_")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("nso", type=Path)
     parser.add_argument("--allow", action="append", default=[], help="glob of names that may be exported")
+    parser.add_argument("--allow-import", action="append", default=[], help="glob of extra names that may be imported")
     args = parser.parse_args()
-    names = exported(args.nso)
+    names, imports = symbols(args.nso)
     bad = [n for n in names if not any(fnmatch.fnmatchcase(n, a) for a in args.allow)]
     exl = [n for n in bad if n.startswith(("_ZN3exl", "exl_", "__fake_heap", "__init_array", "__module_start"))]
     print(f"{args.nso}: {len(names)} exported symbols, {len(bad)} not allowed, {len(exl)} from exlaunch")
     for n in bad[:40]:
         print("  ", n)
+    stray = [n for n in imports if not n.startswith(IMPORT_OK) and not any(fnmatch.fnmatchcase(n, a) for a in args.allow_import)]
+    print(f"{len(imports)} imports, {len(stray)} the game doesn't provide")
+    for n in stray:
+        print("  ", n)
     if bad:
         raise SystemExit("unexpected exports: this module could clash with other mods")
+    if stray:
+        raise SystemExit("imports nothing provides: the game would crash when they're called")
 
 
 if __name__ == "__main__":
