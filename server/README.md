@@ -16,9 +16,11 @@ Everything is in one window, in two steps:
    - **Host** starts the server on this PC. It shows the addresses friends need, has a **Copy invite** button, and offers a one-click firewall fix on Windows.
    - **Join** connects to a room. The players list, ping and **room chat** update live.
 2. **Play**
-   - A checklist: Ryujinx, keys, firmware, the Brilliant Diamond file, the Luminescent Platinum mod and the Mega mod. Each item has **Browse** / **Find automatically** buttons.
+   - A checklist: Ryujinx, keys, firmware, the Brilliant Diamond file, the Luminescent Platinum mod, the Mega mod (`subsdk2`) and the co-op client (`subsdk3`). Each item has **Browse** / **Find automatically** buttons. Two copies of the same module in different mod folders are flagged, because Ryujinx only loads one.
+   - **Install / update mods** downloads the newest `subsdk2` and `subsdk3` (published by CI to the `mods-latest` branch) and puts them in Luminescent's `exefs` folder. Old copies, and duplicates in other mod folders, go to a `coop-backup` folder.
+   - **In-game co-op** box: whether your game is in the room (it shows up in the room's player list under your name), plus the co-op client's lines from Ryujinx's newest log, with a **Copy log** button.
    - Shows legendaries and badges.
-   - **▶ PLAY** writes your co-op settings to Ryujinx's SD card (`sdmc:/config/pokemon-coop.ini`) and starts the game with your mods.
+   - **▶ PLAY** writes your co-op settings as a tiny Ryujinx mod, `mods/contents/0100000011d90000/PokemonCoopSettings/romfs/coop/pokemon-coop.ini`, and starts the game with your mods. The game reads it as `rom:/coop/pokemon-coop.ini`. It has no SD card permission, so it can't read files from the SD card.
 
 Closing the window quits the app and stops hosting. The window is the app's own page shown by Edge/Chrome in *app mode* (no tabs or address bar). The app only listens on `127.0.0.1` and every request needs a random per-launch token, so websites can't control it.
 
@@ -85,7 +87,7 @@ Rent a small Linux VPS. The server uses almost no CPU or RAM, so the cheapest pl
 2. Copy it to the VPS: `scp coop-server user@VPS_IP:`
 3. Install it as a service: see `deploy/coop-server.service`. Set a password with `COOP_PASSWORD`.
 4. **Open TCP port 4100** in the VPS firewall and in the provider's network/security-group settings.
-5. Everyone puts the VPS's **IP address** (not a hostname; the client's `InetAton` only parses IPs) into `sdmc:/config/pokemon-coop.ini`. In Ryujinx, `sdmc:/` is the folder opened by **File → Open Ryujinx Folder → sdcard**.
+5. Everyone puts the VPS's **IP address** (not a hostname; the client's `InetAton` only parses IPs) as the server address in the app, then starts the game with **▶ PLAY**.
 
 Docker alternative: `docker build -t coop-server . && docker run -d --restart unless-stopped -p 4100:4100 -e COOP_PASSWORD=changeme coop-server`
 

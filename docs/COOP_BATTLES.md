@@ -74,7 +74,7 @@ Two exlaunch trampolines on the same address collide, as `src/mega/main.cpp` not
 4. Story tag battles (which already have a partner) are left alone. Set `tag_battles = off` to turn this off.
 5. With 3–4 players, the first teammate's team is used, since a multi battle has room for one partner.
 
-**What the first test checks**, in `pokemon-coop-log.txt`:
+**What the first test checks**, in the co-op log (the app's **In-game co-op** box → **Copy log**, or `[coop]` lines in Ryujinx's log):
 - `Shared your team (N Pokémon …)` on both games.
 - `Got player #X's team`.
 - `Tag battle: you + teammate vs …`.
@@ -130,7 +130,7 @@ In a duo, each of you picks moves for your own Pokémon, and both games play out
 
 Every exchange also carries a fingerprint of all Pokémon's HP, plus the phase number. If the two games ever disagree, the `[sync]` log line says on which round, and chat warns you.
 
-**Things to check in the first test** (`[sync]` lines in `pokemon-coop-log.txt` on both PCs):
+**Things to check in the first test** (`sync` lines in each PC's co-op log: the app's **Copy log**, or Ryujinx's log):
 - The `battle random seed #1, #2…` values should be the same on both PCs.
 - You shouldn't see any "drifted apart" or "phase … but the other game is in phase …" lines.
 - Try a move aimed at your ally, a move that hits everything (Earthquake/Surf), a switch, an item, and a faint. Check that both screens agree.
@@ -157,3 +157,7 @@ Gym Leaders, the Elite Four and the Champion fight alone, but a tag battle needs
 - that leader's other team (same trainer type in the trainer table) whose lead Pokémon is closest in level, so both halves are about as strong.
 
 `team.cpp` (`secondTeamOf`) reads the game's own trainer table (`TrainerSystem.get_TrainerTable` → `TrainerData` / `TrainerPoke`), so it follows Luminescent's data. The choice is logged as `Duo opponents: trainer A (lead LvX) and trainer B (lead LvY)`. If the table doesn't look as expected, it falls back to the same team twice.
+
+## Where the co-op log is
+
+The game has no permission to use the SD card, so the co-op client can't write files. Every co-op line goes to **Ryujinx's own log** instead, as `KernelSvc OutputDebugString: [coop] ...` (Ryujinx → **Open Logs Folder**, newest file). The app reads those lines and shows them under **PLAY**. Its **Copy log** button copies them to send when something goes wrong.
