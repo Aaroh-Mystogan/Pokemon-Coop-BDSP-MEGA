@@ -201,15 +201,36 @@ func gameView(c config.Client) GameView {
 	return v
 }
 
-// writeGameCoopConfig puts the co-op settings on Ryujinx's virtual SD card
-// (sdmc:/config/pokemon-coop.ini) for the in-game client to read.
+// gameTitleID is Pokémon Brilliant Diamond's title ID, as Ryujinx names its mod folders.
+const gameTitleID = "0100000011d90000"
+
+// coopSettingsModDir is a tiny Ryujinx mod that only carries the co-op
+// settings file. The game isn't allowed to use the SD card, so the in-game
+// client reads its settings from the game's own files instead
+// (rom:/coop/pokemon-coop.ini), and Ryujinx layers this mod's romfs on top
+// of them when the game starts.
+func coopSettingsModDir(dataDir string) string {
+	return filepath.Join(dataDir, "mods", "contents", gameTitleID, "PokemonCoopSettings", "romfs", "coop")
+}
+
+// writeGameCoopConfig writes the co-op settings where the in-game client
+// reads them (the settings mod above), plus a copy on the virtual SD card for
+// older builds of the client. It returns the path the game reads.
 func writeGameCoopConfig(dataDir string, c config.Client) (string, error) {
-	dir := filepath.Join(dataDir, "sdcard", "config")
+	settings := config.Client{Address: c.Address, Room: c.Room, Name: c.Name, Password: c.Password}
+	dir := coopSettingsModDir(dataDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	p := filepath.Join(dir, "pokemon-coop.ini")
-	return p, config.SaveClient(p, config.Client{Address: c.Address, Room: c.Room, Name: c.Name, Password: c.Password})
+	if err := config.SaveClient(p, settings); err != nil {
+		return "", err
+	}
+	sd := filepath.Join(dataDir, "sdcard", "config")
+	if os.MkdirAll(sd, 0o755) == nil {
+		_ = config.SaveClient(filepath.Join(sd, "pokemon-coop.ini"), settings)
+	}
+	return p, nil
 }
 
 // launchGame starts Ryujinx with the game. Ryujinx loads enabled mods itself.

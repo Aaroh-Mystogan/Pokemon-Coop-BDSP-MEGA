@@ -275,7 +275,7 @@ func TestGameChecklist(t *testing.T) {
 
 	// The game's co-op settings land on the virtual SD card.
 	p, err := writeGameCoopConfig(data, config.Client{Address: "1.2.3.4:4100", Room: "AAROH", Name: "Aaroh", Ryujinx: ryu})
-	if err != nil || p != filepath.Join(data, "sdcard", "config", "pokemon-coop.ini") {
+	if err != nil || p != filepath.Join(data, "mods", "contents", "0100000011d90000", "PokemonCoopSettings", "romfs", "coop", "pokemon-coop.ini") {
 		t.Fatal(p, err)
 	}
 	got, _, _ := config.LoadClient(p)
