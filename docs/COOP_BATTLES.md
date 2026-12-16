@@ -149,3 +149,11 @@ Every exchange also carries a fingerprint of all Pokémon's HP, plus the phase n
   - Right: "On my way!"
   - Left: "Wait for me!"
   - Down: "GG!"
+
+## Duo opponents: two of the leader's own teams
+
+Gym Leaders, the Elite Four and the Champion fight alone, but a tag battle needs two trainers on each side. So in a duo the other side is the same leader with **two different teams**:
+- the team you'd normally face;
+- that leader's other team (same trainer type in the trainer table) whose lead Pokémon is closest in level, so both halves are about as strong.
+
+`team.cpp` (`secondTeamOf`) reads the game's own trainer table (`TrainerSystem.get_TrainerTable` → `TrainerData` / `TrainerPoke`), so it follows Luminescent's data. The choice is logged as `Duo opponents: trainer A (lead LvX) and trainer B (lead LvY)`. If the table doesn't look as expected, it falls back to the same team twice.
