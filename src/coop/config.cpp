@@ -28,23 +28,18 @@ void trim(char* s) {
 
 const char* gRoot = nullptr;
 
-// Only the network thread calls this. Luminescent mounts the SD card as "sd"
-// while the game starts; give it time, then mount our own if it never shows up.
+// Only the network thread calls this. We always mount the SD card under our
+// own name. Never ask the file system about a mount that might not exist (such
+// as "sd:"): for an unknown mount name it aborts the whole game instead of
+// returning an error. If our mount fails, the co-op files are simply skipped.
+bool gTriedMount = false;
+
 const char* sdRoot() {
-    if (gRoot) return gRoot;
-    nn::fs::DirectoryEntryType type;
-    for (int i = 0; i < 40; i++) {  // up to ~20 s
-        if (nn::Result(nn::fs::GetEntryType(&type, "sd:/")).isSuccess()) {
-            gRoot = "sd:";
-            Trace("[coop] using the game's sd: mount");
-            return gRoot;
-        }
-        svcSleepThread(500 * 1000000ull);
-    }
-    Trace("[coop] no sd: mount after 20 s, mounting our own");
+    if (gTriedMount) return gRoot;
+    gTriedMount = true;
     nn::Result r = nn::fs::MountSdCardForDebug("coopsd");
-    Trace("[coop] MountSdCardForDebug -> 0x%x", r.value);
-    gRoot = "coopsd:";
+    Trace("[coop] mounting the SD card as coopsd: -> 0x%x", r.value);
+    gRoot = r.isSuccess() ? "coopsd:" : nullptr;
     return gRoot;
 }
 
@@ -54,8 +49,14 @@ void copyField(char* dst, size_t cap, const char* src) {
 }
 }  // namespace
 
+// Empty path if the SD card couldn't be mounted; callers skip the file then.
 void SdPath(char* out, size_t cap, const char* rel) {
-    snprintf(out, cap, "%s/%s", sdRoot(), rel);
+    const char* root = sdRoot();
+    if (root == nullptr) {
+        out[0] = 0;
+        return;
+    }
+    snprintf(out, cap, "%s/%s", root, rel);
 }
 
 bool LoadSettings(Settings& out) {
@@ -63,6 +64,10 @@ bool LoadSettings(Settings& out) {
     nn::fs::FileHandle h{};
     char path[96];
     SdPath(path, sizeof(path), "config/pokemon-coop.ini");
+    if (path[0] == 0) {
+        Log("Can't reach the SD card, so the co-op settings can't be read");
+        return false;
+    }
     if (nn::Result(nn::fs::OpenFile(&h, path, nn::fs::OpenMode_Read)).isFailure()) {
         Log("No %s yet (press PLAY in the co-op app to create it)", path);
         return false;

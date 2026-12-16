@@ -29,6 +29,7 @@ volatile bool gLogMutexInit = false;
 volatile bool gDirty = false;
 
 void writeWhole(const char* path, const char* data, size_t len) {
+    if (path == nullptr || path[0] == 0) return;  // no SD card mount
     nn::fs::DeleteFile(path);  // simplest way to truncate
     if (nn::Result(nn::fs::CreateFile(path, static_cast<s64>(len))).isFailure()) return;
     nn::fs::FileHandle h{};
