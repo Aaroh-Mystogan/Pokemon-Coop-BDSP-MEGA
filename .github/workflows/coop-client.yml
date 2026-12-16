@@ -70,3 +70,23 @@ jobs:
           name: CoopClient-NoOverlay-Ryujinx
           path: package/CoopClientNoOverlay/
           if-no-files-found: error
+
+  # Publish the built file for the app's "Install / update mods" button.
+  publish:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/coop-server' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: CoopClient-Ryujinx
+          path: art
+      - name: Publish to the mods-latest branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish_mod.sh subsdk3 art/exefs/subsdk3
