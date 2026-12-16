@@ -244,12 +244,16 @@
       <div class="checks" id="checks"></div>
       <div id="coop-status" class="hidden" style="margin-bottom:12px; padding:10px 12px; border-radius:10px; background:#0f1722; border:1px solid var(--line)">
         <div class="row"><span class="dot" id="coop-dot"></span><b id="coop-title" style="font-size:13px"></b></div>
-        <pre id="coop-lines" style="margin:8px 0 0; white-space:pre-wrap; font-family:Consolas,ui-monospace,monospace; font-size:11.5px; color:var(--muted)"></pre>
+        <pre id="coop-lines" style="margin:8px 0 0; max-height:160px; overflow:auto; white-space:pre-wrap; font-family:Consolas,ui-monospace,monospace; font-size:11.5px; color:var(--muted)"></pre>
+        <div class="row" style="margin-top:6px; justify-content:flex-end"><button class="btn ghost small" id="copy-log-btn" title="Copy these lines to send when something goes wrong">Copy log</button></div>
       </div>
       <button class="btn play big" id="play-btn">▶ PLAY</button>
       <div class="row" style="margin-top:10px; justify-content: space-between">
         <span class="sub" id="play-sub"></span>
-        <button class="btn ghost small" id="mods-btn">Open mods folder</button>
+        <span class="row" style="gap:6px">
+          <button class="btn small" id="install-mods-btn" title="Download the newest Mega and co-op mod files and put them in place">Install / update mods</button>
+          <button class="btn ghost small" id="mods-btn">Open mods folder</button>
+        </span>
       </div>
     </section>
     <section class="card">
@@ -556,16 +560,21 @@ function renderGame(g) {
   $("play-sub").textContent = g.ready ? "Starts Ryujinx with your mods." : "Fix the ✕ items to play.";
 }
 
+// The game's co-op client: online status comes from the room's player list,
+// and its log lines from Ryujinx's own log (the game can't write files).
 function renderCoopStatus(g) {
   const box = $("coop-status");
-  if (!g.coop_status) { box.classList.add("hidden"); return; }
+  const lines = g.coop_log || [];
+  if (!lines.length && !g.game_online) { box.classList.add("hidden"); return; }
   box.classList.remove("hidden");
-  const lines = g.coop_status.split("\n");
-  const state = (lines.find(l => l.startsWith("state:")) || "").replace("state:", "").trim();
-  const live = g.coop_age_sec >= 0 && g.coop_age_sec < 10;
-  $("coop-dot").className = "dot " + (live && state === "connected" ? "on" : live ? "warn" : "");
-  $("coop-title").textContent = live ? "In-game co-op: " + state : "In-game co-op: game not running (last update " + fmtTime(g.coop_age_sec) + " ago)";
-  $("coop-lines").textContent = lines.filter(l => !l.startsWith("state:")).join("\n");
+  const recent = g.coop_log_age_sec >= 0 && g.coop_log_age_sec < 120;
+  $("coop-dot").className = "dot " + (g.game_online ? "on" : recent ? "warn" : "");
+  $("coop-title").textContent = g.game_online ? "In-game co-op: your game is in the room"
+    : recent ? "In-game co-op: game running, not in the room yet" : "In-game co-op: game not running";
+  const pre = $("coop-lines");
+  const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+  pre.textContent = lines.length ? lines.join("\n") : "(no co-op lines in Ryujinx's log yet)";
+  if (atBottom) pre.scrollTop = pre.scrollHeight;
 }
 
 function renderLegends(s) {
@@ -648,6 +657,17 @@ $("detect").onclick = async (e) => {
   poll();
 };
 $("mods-btn").onclick = () => act("/api/game/mods", {});
+$("install-mods-btn").onclick = async () => {
+  const btn = $("install-mods-btn");
+  btn.disabled = true; btn.textContent = "Installing…";
+  try { const r = await api("/api/game/install-mods", {}); toast(r.message || "Mods installed", true); }
+  catch (err) { toast(err.message); }
+  finally { btn.disabled = false; btn.textContent = "Install / update mods"; }
+};
+$("copy-log-btn").onclick = async () => {
+  try { await navigator.clipboard.writeText($("coop-lines").textContent); toast("Co-op log copied", true); }
+  catch (e) { toast("Couldn't copy: select the lines and press Ctrl+C"); }
+};
 $("quit").onclick = async () => {
   if (S && S.host.running && !confirm("Stop hosting and close? Friends will be disconnected.")) return;
   try { await api("/api/quit", {}); } catch (e) {}
