@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -171,6 +172,12 @@ func ryujinxLogDirs(ryujinxPath, data string) []string {
 		dirs = append(dirs, filepath.Join(filepath.Dir(ryujinxPath), "Logs"))
 	}
 	dirs = append(dirs, filepath.Join(data, "Logs"))
+	if runtime.GOOS == "darwin" {
+		// Newer Ryujinx builds on macOS write their logs here instead.
+		if home, err := os.UserHomeDir(); err == nil {
+			dirs = append(dirs, filepath.Join(home, "Library", "Logs", "Ryujinx"))
+		}
+	}
 	return dirs
 }
 
