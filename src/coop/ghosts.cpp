@@ -35,6 +35,7 @@
 #include "externals/UnityEngine/Transform.h"
 #include "externals/UnityEngine/_Object.h"
 #include "externals/UnityEngine/Vector3.h"
+#include "nn/os.h"
 
 #include "coop.hpp"
 
@@ -391,6 +392,98 @@ void UpdateGhosts(int32_t myZone, float deltaTime) {
 
 void ClearGhosts() {
     for (auto& g : gGhosts) destroyGhost(g);
+}
+
+// ---------------------------------------------------------------- name tags and your marker
+
+namespace {
+constexpr float kHeadHeight = 1.45f;  // world units from the feet to just above a trainer's head
+constexpr uint64_t kNameplateMaxAgeTicks = kTicksPerSecond / 4;
+constexpr uintptr_t kCameraGetMain = 0x26a6460;       // Camera.get_main
+constexpr uintptr_t kWorldToScreenPoint = 0x26a5f90;  // Camera.WorldToScreenPoint(Vector3)
+constexpr uintptr_t kScreenGetWidth = 0x2995d80;      // Screen.get_width
+constexpr uintptr_t kScreenGetHeight = 0x2995dc0;     // Screen.get_height
+
+struct V3 {
+    float x, y, z;
+};  // returned and passed in s0-s2 (a homogeneous float aggregate)
+
+nn::os::MutexType gPlateMutex;
+bool gPlateMutexReady = false;
+Nameplate gPlates[kMaxNameplates];
+int gPlateCount = 0;
+uint64_t gPlateTick = 0;
+
+void ensurePlateMutex() {
+    if (!gPlateMutexReady) {
+        nn::os::InitializeMutex(&gPlateMutex, false, 0);
+        gPlateMutexReady = true;
+    }
+}
+
+// World point -> 0..1 screen position from the top-left. False when it's
+// behind the camera or off screen.
+bool project(void* cam, float w, float h, float x, float y, float z, float& sx, float& sy) {
+    V3 p = gameFn<V3 (*)(void*, V3, const void*)>(kWorldToScreenPoint)(cam, V3{x, y, z}, nullptr);
+    if (p.z <= 0.1f) return false;
+    sx = p.x / w;
+    sy = 1.0f - p.y / h;  // Unity's screen origin is the bottom-left
+    return sx > -0.1f && sx < 1.1f && sy > -0.1f && sy < 1.1f;
+}
+}  // namespace
+
+void UpdateNameplates(float myX, float myY, float myZ) {
+    ensurePlateMutex();
+    Nameplate plates[kMaxNameplates];
+    int n = 0;
+
+    void* cam = gameFn<void* (*)(const void*)>(kCameraGetMain)(nullptr);
+    float w = static_cast<float>(gameFn<int32_t (*)(const void*)>(kScreenGetWidth)(nullptr));
+    float h = static_cast<float>(gameFn<int32_t (*)(const void*)>(kScreenGetHeight)(nullptr));
+    if (alive(cam) && w > 0 && h > 0 && IsConnected()) {
+        Nameplate& me = plates[n];
+        if (project(cam, w, h, myX, myY + kHeadHeight, myZ, me.x, me.y)) {
+            me.name[0] = 0;
+            me.self = true;
+            n++;
+        }
+
+        RemotePlayer remote[kMaxRemote];
+        int count = GetRemotePlayers(remote, kMaxRemote);
+        for (auto& g : gGhosts) {
+            if ((g.look != Look::Model && g.look != Look::Marker) || !alive(g.go) || n >= kMaxNameplates) continue;
+            const char* name = "Player";
+            for (int i = 0; i < count; i++) {
+                if (remote[i].id == g.id && remote[i].name[0]) name = remote[i].name;
+            }
+            Nameplate& pl = plates[n];
+            if (!project(cam, w, h, g.x, g.y + kHeadHeight, g.z, pl.x, pl.y)) continue;
+            strncpy(pl.name, name, sizeof(pl.name) - 1);
+            pl.name[sizeof(pl.name) - 1] = 0;
+            pl.self = false;
+            n++;
+        }
+    }
+
+    nn::os::LockMutex(&gPlateMutex);
+    memcpy(gPlates, plates, sizeof(Nameplate) * n);
+    gPlateCount = n;
+    gPlateTick = svcGetSystemTick();
+    nn::os::UnlockMutex(&gPlateMutex);
+}
+
+int GetNameplates(Nameplate* out, int max) {
+    ensurePlateMutex();
+    nn::os::LockMutex(&gPlateMutex);
+    int n = 0;
+    // The field stops updating in battles, menus and scene changes: hide the
+    // tags then instead of leaving them floating where they were.
+    if (svcGetSystemTick() - gPlateTick < kNameplateMaxAgeTicks) {
+        n = gPlateCount < max ? gPlateCount : max;
+        memcpy(out, gPlates, sizeof(Nameplate) * n);
+    }
+    nn::os::UnlockMutex(&gPlateMutex);
+    return n;
 }
 
 }  // namespace coop

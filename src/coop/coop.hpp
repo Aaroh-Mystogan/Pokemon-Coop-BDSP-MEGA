@@ -89,6 +89,19 @@ int GetRemotePlayers(RemotePlayer* out, int max);
 void UpdateGhosts(int32_t myZone, float deltaTime);
 void ClearGhosts();
 
+// Screen spots for the overlay: a marker over your own head and a name over
+// each friend's. Worked out on the main thread (UpdateNameplates, after
+// UpdateGhosts) and drawn by the overlay (GetNameplates). Positions are 0..1
+// across the screen, from the top-left.
+struct Nameplate {
+    char name[25];
+    float x, y;
+    bool self;
+};
+constexpr int kMaxNameplates = kMaxRemote + 1;
+void UpdateNameplates(float myX, float myY, float myZ);
+int GetNameplates(Nameplate* out, int max);  // empty if not refreshed in the last 0.25 s
+
 // Legendary registry (legend.cpp). LegendTick runs on the main thread; the
 // network thread takes catches from the queue and reports them.
 void LegendTick();

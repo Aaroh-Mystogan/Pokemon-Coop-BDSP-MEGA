@@ -75,6 +75,7 @@ void OnUpdateHook(FieldPlayerEntity::Object* self, float deltaTime, const Method
     nn::os::UnlockMutex(&gStateMutex);
 
     UpdateGhosts(s.zone, deltaTime);
+    UpdateNameplates(s.x, s.y, s.z);
     LegendTick();
     BattleTick();
 }

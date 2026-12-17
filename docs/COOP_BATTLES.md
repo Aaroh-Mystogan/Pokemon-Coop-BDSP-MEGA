@@ -165,4 +165,6 @@ Friends on the same map show up as **their own trainer**: the outfit and skin to
 2. Their game looks up the outfit (`DataManager.GetCharacterDressData`) and loads `persons/field/<FieldGraphic>`: `AssetManager.AppendAssetBundleRequest`, then `DispatchRequests`, waiting until the request's status is Complete (13).
 3. It instantiates the first GameObject in the bundle, sets `ColorVariation.ColorIndex` to the skin tone, and moves it with `BaseEntity.SetPositionDirect` / `SetYawAngleDirect`. Animations use the online-player indices (idle 0, walk 1, run 2), chosen from how fast the figure moves.
 
+A yellow arrow bobs over your own head and each friend has their name over theirs (while you're in a room). The overlay draws them: the main thread projects a point just above each head with `Camera.main.WorldToScreenPoint` every frame, and the tags hide whenever the field stops updating (battles, menus, loading).
+
 The model isn't registered with the game's entity list, so it doesn't block you or trigger events. If the outfit is unknown, the bundle fails, or loading takes over 10 s, a plain marker (a capsule) is shown instead. An outfit change shows up the next time that friend joins.

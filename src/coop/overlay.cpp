@@ -1,4 +1,5 @@
-// In-game overlay: room chat and the Solo / Duo choice, drawn on top of the
+// In-game overlay: room chat, the Solo / Duo choice, a marker over your head
+// and friends' names over theirs, drawn on top of the
 // game every frame with Dear ImGui (the same NVN renderer Luminescent uses
 // for its debug menu, src/common/imgui_backend).
 //
@@ -16,6 +17,7 @@
 // pointers; we wrap a few to learn the device/queue/command buffer and to
 // draw right before each frame is presented. Runs on the game's render thread.
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -424,6 +426,33 @@ void drawPrompt(ImDrawList* dl, const PromptView& p) {
     }
 }
 
+// Your marker (a bobbing yellow arrow over your head) and friends' names over
+// theirs. Spots come from the field's camera (ghosts.cpp).
+void drawNameplates(ImDrawList* dl) {
+    static Nameplate plates[kMaxNameplates];
+    int n = GetNameplates(plates, kMaxNameplates);
+    if (n == 0) return;
+    ImVec2 screen = ImGui::GetIO().DisplaySize;
+    float bob = 4.0f * sinf(static_cast<float>(NowMs() % 1200) / 1200.0f * 6.2832f);
+    for (int i = 0; i < n; i++) {
+        float x = plates[i].x * screen.x, y = plates[i].y * screen.y;
+        if (plates[i].self) {
+            float tip = y - 6.0f + bob;
+            ImVec2 a(x - 11, tip - 18), b(x + 11, tip - 18), c(x, tip);
+            dl->AddTriangleFilled(ImVec2(a.x + 1.5f, a.y + 1.5f), ImVec2(b.x + 1.5f, b.y + 1.5f),
+                                  ImVec2(c.x + 1.5f, c.y + 1.5f), rgba(0, 0, 0, 0.5f));
+            dl->AddTriangleFilled(a, b, c, rgba(255, 214, 90, 1));
+            dl->AddTriangle(a, b, c, rgba(120, 80, 0, 1), 2.0f);
+            continue;
+        }
+        const float size = 20.0f;
+        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(size, 1000, 0, plates[i].name);
+        ImVec2 at(x - ts.x / 2, y - ts.y - 4);
+        dl->AddRectFilled(ImVec2(at.x - 8, at.y - 3), ImVec2(at.x + ts.x + 8, at.y + ts.y + 3), rgba(0, 0, 0, 0.45f), 8.0f);
+        drawShadowText(dl, size, at, rgba(150, 220, 255, 1), plates[i].name, 1);
+    }
+}
+
 void frame() {
     pollInput();
     PromptView p = GetPrompt();
@@ -438,6 +467,7 @@ void frame() {
     ImguiNvnBackend::newFrame();
     ImGui::NewFrame();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
+    drawNameplates(dl);
     drawChat(dl);
     drawPrompt(dl, p);
     ImGui::Render();
