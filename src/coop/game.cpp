@@ -26,6 +26,16 @@ using OnUpdateFn = void (*)(FieldPlayerEntity::Object*, float, const MethodInfo*
 OnUpdateFn gOrigOnUpdate = nullptr;
 void* gHookedClass = nullptr;  // we only ever patch one class, so one original pointer is enough
 
+// PlayerWork getters not in the shared headers (addresses from the game's
+// code dump; these are static C# properties, so they take only a MethodInfo).
+constexpr uintptr_t kGetPlayerFashion = 0x2cee8f0;  // PlayerWork.get_playerFashion
+constexpr uintptr_t kGetColorID = 0x2cef820;        // PlayerWork.get_colorID
+
+int32_t callIntGetter(uintptr_t offset) {
+    using Fn = int32_t (*)(const void*);
+    return reinterpret_cast<Fn>(exl::util::modules::GetTargetOffset(offset))(nullptr);
+}
+
 void ensureMutex() {
     if (!gStateMutexInit) {
         nn::os::InitializeMutex(&gStateMutex, false, 0);
@@ -54,6 +64,10 @@ void OnUpdateHook(FieldPlayerEntity::Object* self, float deltaTime, const Method
     s.speed = f._MoveSpeed_k__BackingField;
     int form = f.FormType;
     s.form = static_cast<uint8_t>(form < 0 ? 0 : (form > 255 ? 255 : form));
+    int fashion = callIntGetter(kGetPlayerFashion);
+    s.fashion = static_cast<uint16_t>(fashion < 0 ? 0 : fashion);
+    s.color = static_cast<uint8_t>(callIntGetter(kGetColorID));
+    s.gender = PlayerWork::get_playerSex() ? 0 : 1;  // playerSex is true for the boy
 
     nn::os::LockMutex(&gStateMutex);
     s.frame = gState.frame + 1;

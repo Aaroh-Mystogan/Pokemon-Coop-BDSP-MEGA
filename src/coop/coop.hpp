@@ -50,6 +50,10 @@ struct LocalState {
     uint8_t form = 0;       // 0 walk, 1 run, 2 bike, 3 surf (best effort)
     uint8_t flags = 0;
     uint32_t frame = 0;     // increments every captured frame
+    // Your look, sent when you join so friends see your trainer (ghosts.cpp).
+    uint16_t fashion = 0;   // PlayerWork.playerFashion (outfit ID)
+    uint8_t color = 0;      // PlayerWork.colorID (skin tone)
+    uint8_t gender = 0;     // 0 male, 1 female
 };
 
 // Thread-safe copy of the latest captured local state.
@@ -69,6 +73,9 @@ struct RemotePlayer {
     int32_t zone = -1;
     float x = 0, y = 0, z = 0, yaw = 0, speed = 0;
     uint8_t form = 0, flags = 0;
+    uint16_t fashion = 0;   // their outfit and skin tone, from PLAYER_META
+    uint8_t color = 0, gender = 0;
+    bool hasLook = false;
     bool hasPos = false;
     uint64_t lastUpdateTick = 0;
 };
@@ -76,7 +83,8 @@ struct RemotePlayer {
 // Copies the current remote player table (for drawing them later).
 int GetRemotePlayers(RemotePlayer* out, int max);
 
-// Shows/moves/removes marker figures for players on your map (ghosts.cpp).
+// Shows/moves/removes friends on your map as their own trainer (ghosts.cpp),
+// or as a plain marker if their model can't be loaded.
 // Main thread only.
 void UpdateGhosts(int32_t myZone, float deltaTime);
 void ClearGhosts();

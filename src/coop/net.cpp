@@ -205,9 +205,9 @@ bool connectAndHello(const LocalState& st) {
     Writer w;
     w.str(gSettings.room, 16);
     w.str(gSettings.name, 24);
-    w.put<uint16_t>(0);
-    w.put<uint8_t>(0);
-    w.put<uint8_t>(0);
+    w.put<uint16_t>(st.fashion);
+    w.put<uint8_t>(st.color);
+    w.put<uint8_t>(st.gender);
     w.put<uint16_t>(0);
     w.put<uint8_t>(0);
     w.put<uint8_t>(0);
@@ -292,11 +292,17 @@ void handlePacket(uint8_t type, const uint8_t* p, size_t n) {
             char name[25];
             r.str(name, 24, sizeof(name));
             if (!r.ok) break;
+            // Appearance after the name: fashion u16, color u8, gender u8.
+            uint16_t fashion = r.get<uint16_t>();
+            uint8_t color = r.get<uint8_t>();
+            uint8_t gender = r.get<uint8_t>();
+            bool hasLook = r.ok;
             nn::os::LockMutex(&gRemoteMutex);
             if (RemotePlayer* rp = findRemote(id, true)) {
                 bool isNew = rp->name[0] == 0;
                 strncpy(rp->name, name, sizeof(rp->name) - 1);
                 rp->zone = zone;
+                if (hasLook) rp->fashion = fashion, rp->color = color, rp->gender = gender, rp->hasLook = true;
                 if (isNew) Log("%s is on your map (#%d, map %d)", name, id, zone);
             }
             nn::os::UnlockMutex(&gRemoteMutex);
