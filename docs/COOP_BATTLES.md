@@ -7,7 +7,7 @@ Status: **server and app are done; the in-game part is planned here but not buil
 | Server lobbies, invites, ready, shared seed, turn relay, timeouts, results, team badges, helpers | ✅ done, tested (`server/internal/coop`) |
 | Gyms and Elite Four solo/duo only, Champion up to 4 | ✅ enforced by the server |
 | App: open lobby, invite, join, ready, start, report result | ✅ done, tested (`server/internal/launcher`) |
-| Game: see others on your map (markers) | ✅ written (`src/coop/ghosts.cpp`), untested in game |
+| Game: see others on your map as their own trainer (outfit + skin tone, idle/walk/run), with a marker as fallback | ✅ written (`src/coop/ghosts.cpp`), untested in game |
 | Game: report caught legendaries to the room | ✅ written (`src/coop/legend.cpp`), untested in game |
 | Game: legendary someone else owns → battle without Poké Balls; unclaimed ones released after a failed catch | ✅ written (`src/coop/bridge.cpp` + Mega's `SetupBattleWild`), untested in game |
 | Game: **team challenges**: each teammate fights the leader in their own game; the game reports the result automatically; the team wins if everyone wins | ✅ written (`src/coop/battle.cpp` + Mega's `SetupBattleTrainer`), untested in game |
@@ -156,3 +156,13 @@ Gym Leaders, the Elite Four and the Champion fight alone, but a tag battle needs
 ## Where the co-op log is
 
 The game has no permission to use the SD card, so the co-op client can't write files. Every co-op line goes to **Ryujinx's own log** instead, as `KernelSvc OutputDebugString: [coop] ...` (Ryujinx → **Open Logs Folder**, newest file). The app reads those lines and shows them under **PLAY**. Its **Copy log** button copies them to send when something goes wrong.
+
+## Seeing your friends on the map
+
+Friends on the same map show up as **their own trainer**: the outfit and skin tone they picked in their game, turning and playing idle, walk and run animations as they move. It works the way the game shows other players in the Underground (`UgOpcManager.CreateCharacter`):
+
+1. Your game sends your outfit (`PlayerWork.playerFashion`), skin tone (`PlayerWork.colorID`) and gender when it joins; the server passes them on in `PLAYER_META`.
+2. Their game looks up the outfit (`DataManager.GetCharacterDressData`) and loads `persons/field/<FieldGraphic>`: `AssetManager.AppendAssetBundleRequest`, then `DispatchRequests`, waiting until the request's status is Complete (13).
+3. It instantiates the first GameObject in the bundle, sets `ColorVariation.ColorIndex` to the skin tone, and moves it with `BaseEntity.SetPositionDirect` / `SetYawAngleDirect`. Animations use the online-player indices (idle 0, walk 1, run 2), chosen from how fast the figure moves.
+
+The model isn't registered with the game's entity list, so it doesn't block you or trigger events. If the outfit is unknown, the bundle fails, or loading takes over 10 s, a plain marker (a capsule) is shown instead. An outfit change shows up the next time that friend joins.
