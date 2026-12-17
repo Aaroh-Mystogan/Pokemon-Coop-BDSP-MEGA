@@ -39,6 +39,8 @@
 #include "externals/Dpr/Battle/View/UI/BUIButtonBase.h"
 #include "externals/Dpr/Battle/View/UI/BUIWazaButton.h"
 #include "externals/Dpr/Battle/View/UI/BUIWazaList.h"
+#include "externals/Audio/AudioInstance.h"
+#include "externals/Audio/AudioManager.h"
 #include "externals/Dpr/Message/MessageManager.h"
 #include "externals/Dpr/SubContents/Utils.h"
 #include "externals/Dpr/UI/UIManager.h"
@@ -88,6 +90,8 @@ constexpr uint16_t kDawnStone = 109;
 constexpr uint16_t kOddKeystone = 111;    // Fallback BDSP keystone icon sprite
 constexpr uint16_t kCharcoal = 249;       // Holdable item in Items pocket (field_func = 0)
 constexpr uint16_t kMagmaStone = 458;     // Non-registerable Key Item (field_func = 0)
+constexpr uint16_t kRedOrb = 534;         // Primal Groudon orb (holdable in Items pocket)
+constexpr uint16_t kBlueOrb = 535;        // Primal Kyogre orb (holdable in Items pocket)
 constexpr uint16_t kAbsoliteZ = 622;      // Safe unused ItemTable slot ("622", < kKeyStone)
 constexpr uint16_t kCharizarditeX = 660;
 constexpr uint16_t kAbsolite = 677;
@@ -234,6 +238,82 @@ constexpr uint32_t kSeUiSelect = 0xb7533038;
 constexpr uint64_t kMegaFlagBit = 34;
 constexpr uint64_t kMegaFlagMask = 1ULL << kMegaFlagBit;
 
+// Wwise FNV-1 32-bit hash (lowercase ASCII) used by AkSoundEngine::GetIDFromString.
+constexpr uint32_t wwiseFnv1Hash(const char* s) {
+    uint32_t h = 2166136261u;
+    for (; *s != '\0'; ++s) {
+        uint8_t c = static_cast<uint8_t>(*s);
+        if (c >= 'A' && c <= 'Z') c = static_cast<uint8_t>(c + ('a' - 'A'));
+        h = (h * 16777619u) ^ c;
+    }
+    return h;
+}
+
+struct WwiseCryRemapEntry {
+    uint32_t missingMegaEventId;
+    uint32_t baseFormEventId;
+};
+
+// All 17 Legends: Z-A Mega Evolutions whose Play_PV_{sp:03d}_{form:02d}_{00,01,02} Wwise events
+// do not exist in Delphis_Main.bnk (the other 49 Megas have native Mega cry events).
+#define ZA_CRY_REMAP_TRIPLE(sp, fm) \
+    { wwiseFnv1Hash("Play_PV_" #sp "_" #fm "_00"), wwiseFnv1Hash("Play_PV_" #sp "_00_00") }, \
+    { wwiseFnv1Hash("Play_PV_" #sp "_" #fm "_01"), wwiseFnv1Hash("Play_PV_" #sp "_00_01") }, \
+    { wwiseFnv1Hash("Play_PV_" #sp "_" #fm "_02"), wwiseFnv1Hash("Play_PV_" #sp "_00_02") }
+
+constexpr WwiseCryRemapEntry kMissingMegaCryRemaps[] = {
+    ZA_CRY_REMAP_TRIPLE(026, 02), // Mega Raichu Y
+    ZA_CRY_REMAP_TRIPLE(036, 01), // Mega Clefable
+    ZA_CRY_REMAP_TRIPLE(071, 01), // Mega Victreebel
+    ZA_CRY_REMAP_TRIPLE(121, 01), // Mega Starmie
+    ZA_CRY_REMAP_TRIPLE(149, 01), // Mega Dragonite
+    ZA_CRY_REMAP_TRIPLE(154, 01), // Mega Meganium
+    ZA_CRY_REMAP_TRIPLE(160, 01), // Mega Feraligatr
+    ZA_CRY_REMAP_TRIPLE(227, 01), // Mega Skarmory
+    ZA_CRY_REMAP_TRIPLE(358, 01), // Mega Chimecho
+    ZA_CRY_REMAP_TRIPLE(359, 02), // Mega Absol Z
+    ZA_CRY_REMAP_TRIPLE(398, 01), // Mega Staraptor
+    ZA_CRY_REMAP_TRIPLE(445, 02), // Mega Garchomp Z
+    ZA_CRY_REMAP_TRIPLE(448, 02), // Mega Lucario Z
+    ZA_CRY_REMAP_TRIPLE(478, 01), // Mega Froslass
+    ZA_CRY_REMAP_TRIPLE(485, 01), // Mega Heatran
+    ZA_CRY_REMAP_TRIPLE(491, 01), // Mega Darkrai
+    ZA_CRY_REMAP_TRIPLE(609, 01), // Mega Chandelure
+};
+#undef ZA_CRY_REMAP_TRIPLE
+
+constexpr uint32_t remapMissingMegaCryEvent(uint32_t eventId) {
+    for (const auto& entry : kMissingMegaCryRemaps) {
+        if (entry.missingMegaEventId == eventId) {
+            return entry.baseFormEventId;
+        }
+    }
+    return eventId;
+}
+
+constexpr bool validateMissingMegaCryRemaps() {
+    constexpr size_t kCount = sizeof(kMissingMegaCryRemaps) / sizeof(kMissingMegaCryRemaps[0]);
+    if (kCount != 51) return false;
+    for (size_t i = 0; i < kCount; ++i) {
+        if (kMissingMegaCryRemaps[i].missingMegaEventId == 0 ||
+            kMissingMegaCryRemaps[i].baseFormEventId == 0 ||
+            kMissingMegaCryRemaps[i].missingMegaEventId == kMissingMegaCryRemaps[i].baseFormEventId) {
+            return false;
+        }
+        for (size_t j = i + 1; j < kCount; ++j) {
+            if (kMissingMegaCryRemaps[i].missingMegaEventId == kMissingMegaCryRemaps[j].missingMegaEventId) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+static_assert(validateMissingMegaCryRemaps());
+static_assert(remapMissingMegaCryEvent(0xaedf06d9u) == 0xd92f2aefu); // Mega Raichu Y _00
+static_assert(remapMissingMegaCryEvent(0xda013754u) == 0xdd9d137fu); // Mega Dragonite _00
+static_assert(remapMissingMegaCryEvent(0x6d447eedu) == 0xf79539c3u); // Mega Lucario Z _00
+static_assert(remapMissingMegaCryEvent(0x9db32b73u) == 0x183b80a8u); // Mega Chandelure _00
+
 constexpr const MegaSpeciesEntry* findMegaByStone(int species, int originalForm, int heldItem) {
     // Guard: heldItem == 0 must NEVER match move-triggered Mega Rayquaza (stoneItemId == 0).
     if (originalForm != kBaseForm || heldItem <= 0) return nullptr;
@@ -272,9 +352,17 @@ constexpr bool isSupportedMegaSpecies(int species) {
     return false;
 }
 
+constexpr bool isPrimalOrb(int32_t itemId) {
+    return itemId == kRedOrb || itemId == kBlueOrb;
+}
+
+constexpr bool isPrimalEntry(const MegaSpeciesEntry* e) {
+    return e != nullptr && (e->species == 382 || e->species == 383);
+}
+
 constexpr bool validateRegistryAgainstStoneCatalog() {
     for (const auto& e : kMegaRegistry) {
-        if (e.stoneItemId != 0 && findMegaStoneCatalog(e.stoneItemId) == nullptr) {
+        if (e.stoneItemId != 0 && !isPrimalOrb(e.stoneItemId) && findMegaStoneCatalog(e.stoneItemId) == nullptr) {
             return false;
         }
     }
@@ -313,6 +401,10 @@ constexpr uint8_t kBtlActionFight = 1; // BTL_ACTION_FIGHT
 
 std::atomic<bool> gPostInitHooksInstalled{false};
 std::atomic<bool> gItemTablePatched{false};
+std::atomic<bool> gWeatherHookInstalled{false};
+uint8_t gTargetBtlWeather = 0;
+bool gForceWeatherReload = false;
+void installBattleWeatherHookIfReady();
 bool gIsTrainerBattle = false;
 // Co-op tag battle: battle client 2 is a teammate's real team, so don't hand it Mega Stones.
 bool gCoopTagBattle = false;
@@ -330,10 +422,39 @@ uint16_t gPlayerPreMegaTokusei = 0;
 // Per-pokeID pre-Mega ability tracking so player & enemy Mega Evolutions never clobber each other.
 uint16_t gPreMegaTokuseiByPokeID[kMaxBattlePokes] = {};
 
-// Transient display context for MessageManager$$GetSimpleMessage during active Mega Evolution.
-int gCurrentEvoSpecies = 0;
-int gCurrentEvoForm = 0;
-uint8_t gCurrentEvoClientID = 0;
+// FIFO display context for MessageManager$$GetSimpleMessage during active Mega Evolution
+// (BattleView renders queued ServerCommands frames after executeMegaEvolution returns).
+struct PendingEvoMsg {
+    int species;
+    int form;
+    uint8_t clientID;
+};
+constexpr size_t kPendingEvoQueueCap = 8;
+PendingEvoMsg gPendingEvoQueue[kPendingEvoQueueCap] = {};
+size_t gPendingEvoHead = 0;
+size_t gPendingEvoTail = 0;
+
+inline void pushPendingEvoMsg(int species, int form, uint8_t clientID) {
+    const size_t nextTail = (gPendingEvoTail + 1) % kPendingEvoQueueCap;
+    if (nextTail == gPendingEvoHead) {
+        gPendingEvoHead = (gPendingEvoHead + 1) % kPendingEvoQueueCap;
+    }
+    gPendingEvoQueue[gPendingEvoTail] = { species, form, clientID };
+    gPendingEvoTail = nextTail;
+}
+
+inline const PendingEvoMsg* peekPendingEvoMsg() {
+    if (gPendingEvoHead == gPendingEvoTail) {
+        return nullptr;
+    }
+    return &gPendingEvoQueue[gPendingEvoHead];
+}
+
+inline void popPendingEvoMsg() {
+    if (gPendingEvoHead != gPendingEvoTail) {
+        gPendingEvoHead = (gPendingEvoHead + 1) % kPendingEvoQueueCap;
+    }
+}
 
 bool gInMegaTokuseiSwap = false;
 
@@ -356,9 +477,10 @@ inline void resetBattleMegaState() {
     }
     gMegaArmed = false;
     gAnyMegaActiveInBattle = false;
-    gCurrentEvoSpecies = 0;
-    gCurrentEvoForm = 0;
-    gCurrentEvoClientID = 0;
+    gPendingEvoHead = 0;
+    gPendingEvoTail = 0;
+    gTargetBtlWeather = 0;
+    gForceWeatherReload = false;
 }
 
 inline bool isBattleEnded() {
@@ -399,8 +521,14 @@ inline void revertMegaFormInParty() {
                     } else {
                         member->ChangeFormNo(kBaseForm, nullptr);
                     }
-                    if (isTrackedPlayerMega && gPlayerPreMegaTokusei > 0 && member->fields.m_accessor != nullptr) {
-                        member->fields.m_accessor->SetTokuseiNo(gPlayerPreMegaTokusei);
+                    if (member->fields.m_accessor != nullptr) {
+                        if (isTrackedPlayerMega && gPlayerPreMegaTokusei > 0) {
+                            member->fields.m_accessor->SetTokuseiNo(gPlayerPreMegaTokusei);
+                        } else if (monsNo == 382) {
+                            member->fields.m_accessor->SetTokuseiNo(kDrizzle);
+                        } else if (monsNo == 383) {
+                            member->fields.m_accessor->SetTokuseiNo(kDrought);
+                        }
                     }
                 }
             }
@@ -720,6 +848,9 @@ inline void patchItemTableInMemory() {
         }
     }
 
+    applyTemplate(items->m_Items[kRedOrb], charcoal, nullptr);
+    applyTemplate(items->m_Items[kBlueOrb], charcoal, nullptr);
+
     applyTemplate(items->m_Items[kMegaBracelet], magmaStone, oddKeystone);
     applyTemplate(items->m_Items[kMegaRing], magmaStone, oddKeystone);
     applyTemplate(items->m_Items[kKeyStone], magmaStone, oddKeystone);
@@ -873,6 +1004,16 @@ inline const char* lookupMegaItemTextById(int32_t itemId, bool isItemInfo) {
     if (const auto* stone = findMegaStoneCatalog(itemId); stone != nullptr) {
         return isItemInfo ? stone->stoneDesc : stone->stoneName;
     }
+    if (itemId == kRedOrb) {
+        return isItemInfo
+            ? "A shiny red orb that is said to have a legend tied to it. Have Groudon hold it to undergo Primal Reversion in battle."
+            : "Red Orb";
+    }
+    if (itemId == kBlueOrb) {
+        return isItemInfo
+            ? "A shiny blue orb that is said to have a legend tied to it. Have Kyogre hold it to undergo Primal Reversion in battle."
+            : "Blue Orb";
+    }
     if (itemId == kMegaRing) {
         return isItemInfo
             ? "This ring contains an untold power that somehow enables Pokémon carrying Mega Stones to Mega Evolve in battle."
@@ -964,12 +1105,21 @@ inline const MegaSpeciesEntry* matchMegaCandidate(Dpr::Battle::Logic::BTL_POKEPA
     return nullptr;
 }
 
+inline const MegaSpeciesEntry* matchPrimalCandidate(Dpr::Battle::Logic::BTL_POKEPARAM::Object* pokeParam) {
+    if (pokeParam == nullptr || pokeParam->IsDead() || pokeParam->HENSIN_Check() || !gMegaBattleAllowed) {
+        return nullptr;
+    }
+    const auto* candidate = matchMegaCandidate(pokeParam);
+    return isPrimalEntry(candidate) ? candidate : nullptr;
+}
+
 inline const MegaSpeciesEntry* targetMegaEntry(Dpr::Battle::Logic::BTL_POKEPARAM::Object* pokeParam) {
     if (pokeParam == nullptr || pokeParam->HENSIN_Check() || !gMegaBattleAllowed ||
         !hasMegaAccessoryInBag() || gClientMegaUsed[0]) {
         return nullptr;
     }
-    return matchMegaCandidate(pokeParam);
+    const auto* candidate = matchMegaCandidate(pokeParam);
+    return isPrimalEntry(candidate) ? nullptr : candidate;
 }
 
 inline const MegaSpeciesEntry* targetTrainerMegaEntry(Dpr::Battle::Logic::BTL_POKEPARAM::Object* pokeParam,
@@ -979,7 +1129,8 @@ inline const MegaSpeciesEntry* targetTrainerMegaEntry(Dpr::Battle::Logic::BTL_PO
         clientID == 0 || clientID >= kMaxBattleClients || gClientMegaUsed[clientID]) {
         return nullptr;
     }
-    return matchMegaCandidate(pokeParam);
+    const auto* candidate = matchMegaCandidate(pokeParam);
+    return isPrimalEntry(candidate) ? nullptr : candidate;
 }
 
 // Safe wrapper for BTL_ACTION_PARAM::get_gen_cmd passing explicit nullptr MethodInfo* in x1.
@@ -1103,6 +1254,8 @@ inline void updateMegaBattleBanner(Dpr::Battle::View::UI::BUIWazaList::Object* w
     }
 
     auto* bpp = wazaList->fields._btlPokeParam;
+    const auto* primalEntry = matchPrimalCandidate(bpp);
+    const bool isPrimal = primalEntry != nullptr;
     const auto* candidate = matchMegaCandidate(bpp);
     const bool hasRing = hasMegaAccessoryInBag();
     const bool playerMegaUsed = gClientMegaUsed[0];
@@ -1117,7 +1270,8 @@ inline void updateMegaBattleBanner(Dpr::Battle::View::UI::BUIWazaList::Object* w
                             (gMegaArmed ? 2 : 0) |
                             (playerMegaUsed ? 4 : 0) |
                             (hasRing ? 8 : 0) |
-                            (candidate != nullptr ? 16 : 0);
+                            (candidate != nullptr ? 16 : 0) |
+                            (isPrimal ? 32 : 0);
     if (!forceRefresh && sLastWazaList == wazaList && sLastEntry == entry && sLastBannerState == bannerState) {
         return;
     }
@@ -1132,7 +1286,10 @@ inline void updateMegaBattleBanner(Dpr::Battle::View::UI::BUIWazaList::Object* w
         UnityEngine::Color::Object textColor{};
         textColor.fields = { .r = 0.65f, .g = 0.65f, .b = 0.70f, .a = 1.0f };
 
-        if (eligible && gMegaArmed) {
+        if (isPrimal) {
+            label = "PRIMAL REVERSION AUTO";
+            textColor.fields = { .r = 1.0f, .g = 0.90f, .b = 0.20f, .a = 1.0f };
+        } else if (eligible && gMegaArmed) {
             std::snprintf(bannerBuf, sizeof(bannerBuf), "%s ACTIVE", entry->megaName);
             label = bannerBuf;
             textColor.fields = { .r = 1.0f, .g = 0.92f, .b = 0.20f, .a = 1.0f };
@@ -1157,7 +1314,9 @@ inline void updateMegaBattleBanner(Dpr::Battle::View::UI::BUIWazaList::Object* w
             wazaList->fields._wazaDescriptionButton);
         if (descBtn->fields._backgroundImage != nullptr) {
             UnityEngine::Color::Fields bgColor{};
-            if (eligible && gMegaArmed) {
+            if (isPrimal) {
+                bgColor = { .r = 0.86f, .g = 0.24f, .b = 0.12f, .a = 1.0f };
+            } else if (eligible && gMegaArmed) {
                 bgColor = { .r = 0.95f, .g = 0.18f, .b = 0.58f, .a = 1.0f };
             } else if (eligible) {
                 bgColor = { .r = 0.12f, .g = 0.62f, .b = 0.95f, .a = 1.0f };
@@ -1187,6 +1346,7 @@ bool executeMegaEvolution(Dpr::Battle::Logic::SectionContainer::Object* containe
     if (container == nullptr || pokeAction == nullptr) {
         return false;
     }
+    installBattleWeatherHookIfReady();
 
     system_load_typeinfo(0x8910);
     system_load_typeinfo(0x2c99);
@@ -1200,7 +1360,9 @@ bool executeMegaEvolution(Dpr::Battle::Logic::SectionContainer::Object* containe
         return false;
     }
     const uint8_t clientID = pokeAction->fields.clientID;
-    const auto* entry = (clientID == 0) ? targetMegaEntry(param) : targetTrainerMegaEntry(param, clientID);
+    const auto* primal = matchPrimalCandidate(param);
+    const auto* entry = (primal != nullptr) ? primal
+                      : ((clientID == 0) ? targetMegaEntry(param) : targetTrainerMegaEntry(param, clientID));
     if (entry == nullptr) {
         return false;
     }
@@ -1210,20 +1372,22 @@ bool executeMegaEvolution(Dpr::Battle::Logic::SectionContainer::Object* containe
     if (pokeID < kMaxBattlePokes) {
         gPreMegaTokuseiByPokeID[pokeID] = prevTokusei;
     }
-    if (clientID == 0) {
+    const bool isPrimal = isPrimalEntry(entry);
+    if (clientID == 0 && !isPrimal) {
         gPlayerMegaSpecies = entry->species;
         gPlayerMegaForm = entry->form;
         gPlayerPreMegaTokusei = prevTokusei;
     }
-    gCurrentEvoSpecies = entry->species;
-    gCurrentEvoForm = entry->form;
-    gCurrentEvoClientID = clientID;
+    if (!isPrimal) {
+        pushPendingEvoMsg(entry->species, entry->form, clientID);
+    }
     gAnyMegaActiveInBattle = true;
 
     const uint16_t accessoryId = (clientID == 0) ? ownedMegaAccessoryInBag() : kMegaRing;
     const uint16_t displayAccessory = (accessoryId != 0) ? accessoryId : kMegaRing;
 
-    if (container->fields.m_section_FromEvent_Message != nullptr) {
+    // Primal Reversion skips the Mega Ring reaction line and uses native OmegaForm_01/E_01 directly.
+    if (!isPrimal && container->fields.m_section_FromEvent_Message != nullptr) {
         if (auto* msgDesc = Dpr::Battle::Logic::Section_FromEvent_Message::Description::newInstance();
             msgDesc != nullptr && msgDesc->fields.message != nullptr) {
             msgDesc->fields.pokeID = pokeID;
@@ -1250,9 +1414,15 @@ bool executeMegaEvolution(Dpr::Battle::Logic::SectionContainer::Object* containe
             formDesc->fields.isEnableInCaseOfDead = false;
             formDesc->fields.isDisplayTokuseiWindow = false;
             formDesc->fields.isDisplayChangeEffect = true;
-            formDesc->fields.successMessage->Setup(Dpr::Battle::Logic::BtlStrType::BTL_STRTYPE_SET, BTL_STRID_SET::MegaEvo);
-            formDesc->fields.successMessage->AddArg(pokeID);
-            formDesc->fields.successMessage->AddArg(pokeID);
+            if (isPrimal) {
+                const int32_t primalStrId = (clientID == 0) ? BTL_STRID_SET::OmegaForm_01 : BTL_STRID_SET::OmegaForm_E_01;
+                formDesc->fields.successMessage->Setup(Dpr::Battle::Logic::BtlStrType::BTL_STRTYPE_SET, primalStrId);
+                formDesc->fields.successMessage->AddArg(pokeID);
+            } else {
+                formDesc->fields.successMessage->Setup(Dpr::Battle::Logic::BtlStrType::BTL_STRTYPE_SET, BTL_STRID_SET::MegaEvo);
+                formDesc->fields.successMessage->AddArg(pokeID);
+                formDesc->fields.successMessage->AddArg(pokeID);
+            }
 
             system_load_typeinfo(0x2c56);
             if (auto* formResult = Dpr::Battle::Logic::Section_FromEvent_FormChange::Result::newInstance();
@@ -1261,11 +1431,6 @@ bool executeMegaEvolution(Dpr::Battle::Logic::SectionContainer::Object* containe
             }
         }
     }
-
-    // Clear transient message-override context so later unrelated messages are never rewritten.
-    gCurrentEvoSpecies = 0;
-    gCurrentEvoForm = 0;
-    gCurrentEvoClientID = 0;
 
     const uint16_t megaAbility = static_cast<uint16_t>(entry->ability);
     param->fields.m_tokusei = megaAbility;
@@ -1323,8 +1488,9 @@ HOOK_DEFINE_TRAMPOLINE(ItemData$$GetParam) {
             mega::revertMegaFormInParty();
         }
         const auto* stone = mega::findMegaStoneCatalog(itemno);
+        const bool isOrb = mega::isPrimalOrb(itemno);
         const bool isKey = mega::isMegaKeyItem(itemno);
-        if (prmID == Pml::Item::ItemData::PrmID::INACTIVE && (stone != nullptr || isKey)) {
+        if (prmID == Pml::Item::ItemData::PrmID::INACTIVE && (stone != nullptr || isOrb || isKey)) {
             return 0;
         }
         if (prmID == Pml::Item::ItemData::PrmID::ICONID) {
@@ -1486,6 +1652,40 @@ HOOK_DEFINE_TRAMPOLINE(CalcTool$$GetTokuseiNo) {
             }
         }
         return Orig(monsno, formno, tokuseiIndex, methodInfo);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(AudioInstance$$Play) {
+    static Audio::AudioInstance* Callback(
+        Audio::AudioInstance::Object* __this,
+        UnityEngine::Events::UnityAction::Object* onFinished,
+        bool isManualRemoved,
+        const void* methodInfo) {
+        if (__this != nullptr) {
+            __this->fields._playEventId = mega::remapMissingMegaCryEvent(__this->fields._playEventId);
+        }
+        return Orig(__this, onFinished, isManualRemoved, methodInfo);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(AudioManager$$PostEvent) {
+    static uint32_t Callback(
+        Audio::AudioManager::Object* __this,
+        uint32_t eventId,
+        uint32_t callbackFlags,
+        bool isThroughSameEvent,
+        const void* methodInfo) {
+        return Orig(__this, mega::remapMissingMegaCryEvent(eventId), callbackFlags, isThroughSameEvent, methodInfo);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(AudioManager$$PlaySe) {
+    static UnityEngine::Transform::Object* Callback(
+        Audio::AudioManager::Object* __this,
+        uint32_t playEventId,
+        void* onFinished,
+        const void* methodInfo) {
+        return Orig(__this, mega::remapMissingMegaCryEvent(playEventId), onFinished, methodInfo);
     }
 };
 
@@ -1677,10 +1877,10 @@ HOOK_DEFINE_TRAMPOLINE(MessageManager$$GetSimpleMessage) {
                                             System::String::Object* fileName,
                                             System::String::Object* label,
                                             const void* methodInfo) {
-        if (mega::gCurrentEvoForm > 0 && label != nullptr) {
-            if (const auto* md = mega::findMegaByForm(mega::gCurrentEvoSpecies, mega::gCurrentEvoForm); md != nullptr) {
+        if (const auto* pending = mega::peekPendingEvoMsg(); pending != nullptr && label != nullptr) {
+            if (const auto* md = mega::findMegaByForm(pending->species, pending->form); md != nullptr) {
                 char msgBuf[192];
-                const bool isPlayer = (mega::gCurrentEvoClientID == 0);
+                const bool isPlayer = (pending->clientID == 0);
                 if (mega::utf16ContainsAscii(label, "1572") || mega::utf16ContainsAscii(label, "megaevostart")) {
                     if (md->requiredMoveId > 0 && md->stoneItemId == 0) {
                         std::snprintf(msgBuf, sizeof(msgBuf),
@@ -1706,6 +1906,7 @@ HOOK_DEFINE_TRAMPOLINE(MessageManager$$GetSimpleMessage) {
                                   isPlayer ? "%s has Mega Evolved into %s!"
                                            : "The opposing %s has Mega Evolved into %s!",
                                   md->speciesName, md->megaName);
+                    mega::popPendingEvoMsg();
                     return System::String::Create(msgBuf);
                 }
             }
@@ -1764,12 +1965,123 @@ HOOK_DEFINE_TRAMPOLINE(UIText$$SetupMessage_Label) {
     }
 };
 
+// Primal / Mega weather visual pipeline (Primordial Sea = 5, Desolate Land = 6, Delta Stream = 7).
+// Routes through vanilla-safe BtlvWeather slots (RAIN=2, SHINE=1, SAND=4) so EnvironmentController
+// and LoadWeatherParam never hit BTLV_WEATHER_MAX (6), forces a prefab reload across Drizzle->Storm
+// and Drought->Day transitions, and swaps the particle prefab name in LoadWeatherEffect.
+HOOK_DEFINE_TRAMPOLINE(BattleViewSystem$$CMD_ChangeWheather) {
+    static void Callback(Dpr::Battle::View::Systems::BattleViewSystem::Object* __this,
+                         uint8_t weather,
+                         const void* methodInfo) {
+        const uint8_t prevTarget = mega::gTargetBtlWeather;
+        mega::gTargetBtlWeather = weather;
+        uint8_t viewWeather = weather;
+        if (weather == 5) {          // BTL_WEATHER_STORM (Primordial Sea)
+            mega::gForceWeatherReload = true;
+            viewWeather = 2;         // BTL_WEATHER_RAIN
+        } else if (weather == 6) {   // BTL_WEATHER_DAY (Desolate Land)
+            mega::gForceWeatherReload = true;
+            viewWeather = 1;         // BTL_WEATHER_SHINE
+        } else if (weather == 7) {   // BTL_WEATHER_TURBULENCE (Delta Stream)
+            mega::gForceWeatherReload = true;
+            viewWeather = 4;         // BTL_WEATHER_SAND
+        } else if (prevTarget >= 5 && prevTarget <= 7) {
+            // Ensure switching from Primal weather back to normal Rain/Sun/Sand reloads the vanilla prefab.
+            mega::gForceWeatherReload = true;
+        }
+        Orig(__this, viewWeather, methodInfo);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(BattleWeatherSystem$$CheckAlreadyChanged) {
+    static bool Callback(void* __this, const void* methodInfo) {
+        if (mega::gForceWeatherReload) {
+            mega::gForceWeatherReload = false;
+            return false;
+        }
+        return Orig(__this, methodInfo);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(BattleWeatherSystem$$LoadWeatherEffect) {
+    static void* Callback(void* __this,
+                          System::String::Object* file,
+                          void* setter,
+                          int32_t drawType,
+                          const void* methodInfo) {
+        if (file != nullptr && file->fields.m_stringLength > 0) {
+            if (mega::gTargetBtlWeather == 5) {
+                file = System::String::Create("et005_heavyrain01");
+            } else if (mega::gTargetBtlWeather == 6) {
+                file = System::String::Create("et006_extremesun01");
+            } else if (mega::gTargetBtlWeather == 7) {
+                file = System::String::Create("et007_strongwinds01");
+            }
+        }
+        return Orig(__this, file, setter, drawType, methodInfo);
+    }
+};
+
+namespace mega {
+void installBattleWeatherHookIfReady() {
+    if (gWeatherHookInstalled.load(std::memory_order_acquire)) {
+        return;
+    }
+    auto* bvCls = Dpr::Battle::View::BattleViewCore::getClass();
+    if (bvCls == nullptr) {
+        return;
+    }
+    bvCls->initIfNeeded();
+    auto* core = Dpr::Battle::View::BattleViewCore::get_Instance();
+    if (core == nullptr || core->fields._ViewSystem_k__BackingField == nullptr) {
+        return;
+    }
+    auto* viewSys = core->fields._ViewSystem_k__BackingField;
+    auto* weatherObj = reinterpret_cast<Il2CppObject*>(viewSys->fields.m_iPtrWeatherSystem);
+    if (viewSys->klass == nullptr ||
+        weatherObj == nullptr || weatherObj->klass == nullptr || weatherObj->klass->_1.methods == nullptr) {
+        return;
+    }
+    if (gWeatherHookInstalled.exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+
+    // 1. Virtual BattleViewSystem::CMD_ChangeWheather (vtable slot 245, never inlined).
+    if (viewSys->klass->vtable._245_CMD_ChangeWheather.methodPtr != nullptr) {
+        BattleViewSystem$$CMD_ChangeWheather::InstallAtPtr(
+            reinterpret_cast<uintptr_t>(viewSys->klass->vtable._245_CMD_ChangeWheather.methodPtr));
+    }
+
+    // 2 & 3. BattleWeatherSystem::CheckAlreadyChanged and LoadWeatherEffect (resolved dynamically).
+    auto* klass = weatherObj->klass;
+    auto** methods = reinterpret_cast<const MethodInfo**>(klass->_1.methods);
+    bool hookedCheck = false;
+    bool hookedLoad = false;
+    for (uint16_t i = 0; i < klass->_2.method_count && !(hookedCheck && hookedLoad); ++i) {
+        const MethodInfo* mi = methods[i];
+        if (mi == nullptr || mi->name == nullptr || mi->methodPointer == nullptr) {
+            continue;
+        }
+        if (!hookedCheck && std::strcmp(mi->name, "CheckAlreadyChanged") == 0) {
+            BattleWeatherSystem$$CheckAlreadyChanged::InstallAtPtr(
+                reinterpret_cast<uintptr_t>(mi->methodPointer));
+            hookedCheck = true;
+        } else if (!hookedLoad && std::strcmp(mi->name, "LoadWeatherEffect") == 0) {
+            BattleWeatherSystem$$LoadWeatherEffect::InstallAtPtr(
+                reinterpret_cast<uintptr_t>(mi->methodPointer));
+            hookedLoad = true;
+        }
+    }
+}
+} // namespace mega
+
 HOOK_DEFINE_TRAMPOLINE(BUIWazaList$$Initialize) {
     static void Callback(Dpr::Battle::View::UI::BUIWazaList::Object* __this,
                          Dpr::Battle::Logic::BTL_POKEPARAM::Object* bpp,
                          uint8_t pokeIndex,
                          Dpr::Battle::Logic::BTL_ACTION_PARAM_OBJ::Object* dest,
                          const void* methodInfo) {
+        mega::installBattleWeatherHookIfReady();
         const bool eligible = mega::targetMegaEntry(bpp) != nullptr;
         FlagWork::SetFlag(FlagWork_Flag::FLAG_MEGA_EVOLUTION_UNAVAILABLE, !eligible);
 
@@ -1854,7 +2166,8 @@ HOOK_DEFINE_TRAMPOLINE(ProcessActionCore$$action) {
             pokeAction->fields.actionCategory == Dpr::Battle::Logic::PokeActionCategory::Mega_Evolution) {
             auto* container = reinterpret_cast<Dpr::Battle::Logic::SectionContainer::Object*>(
                 __this->fields.m_pSectionContainer);
-            if (mega::executeMegaEvolution(container, pokeAction)) {
+            const bool wasPrimal = mega::matchPrimalCandidate(pokeAction->fields.bpp) != nullptr;
+            if (mega::executeMegaEvolution(container, pokeAction) && !wasPrimal) {
                 const uint8_t cid = pokeAction->fields.clientID;
                 if (cid < mega::kMaxBattleClients) {
                     mega::gClientMegaUsed[cid] = true;
@@ -1920,7 +2233,24 @@ HOOK_DEFINE_TRAMPOLINE(createPokeAction_FromClientInstruction) {
             }
         }
 
-        bool anyMega = (trainerMegaSlot >= 0);
+        // Auto-detect Primal Reversion (Groudon + Red Orb, Kyogre + Blue Orb) for any client without consuming Mega slot.
+        uint8_t primalSlotMask = 0;
+        if (mega::gMegaBattleAllowed) {
+            for (uint8_t idx = 0; idx < numAction && idx < 8; ++idx) {
+                auto* rawInst = Dpr::Battle::Logic::SVCL_ACTION::Get(instructions, clientID, idx);
+                if (rawInst == nullptr) {
+                    continue;
+                }
+                Dpr::Battle::Logic::BTL_ACTION_PARAM::Object probe{};
+                probe.fields.raw = rawInst->fields.raw;
+                auto* bpp = __this->getActionPoke(&probe, clientID);
+                if (mega::matchPrimalCandidate(bpp) != nullptr) {
+                    primalSlotMask |= static_cast<uint8_t>(1U << idx);
+                }
+            }
+        }
+
+        bool anyMega = (trainerMegaSlot >= 0) || (primalSlotMask != 0);
         if (!anyMega) {
             for (uint8_t idx = 0; idx < numAction; ++idx) {
                 auto* rawInst = Dpr::Battle::Logic::SVCL_ACTION::Get(instructions, clientID, idx);
@@ -1945,17 +2275,20 @@ HOOK_DEFINE_TRAMPOLINE(createPokeAction_FromClientInstruction) {
                 }
                 Dpr::Battle::Logic::BTL_ACTION_PARAM::Object inst{};
                 inst.fields.raw = rawInst->fields.raw;
-                if (static_cast<int>(idx) == trainerMegaSlot) {
+                const bool isPrimalSlot = (idx < 8) && ((primalSlotMask & (1U << idx)) != 0);
+                if (isPrimalSlot || static_cast<int>(idx) == trainerMegaSlot) {
                     inst.fields.raw |= static_cast<long>(mega::kMegaFlagMask);
                 }
 
                 if (mega::getMegaFlag(inst)) {
-                    if (!queuedMegaForClient && !clientUsedMega) {
+                    if (isPrimalSlot || (!queuedMegaForClient && !clientUsedMega)) {
                         auto* megaAction = Dpr::Battle::Logic::PokeAction::newInstance();
                         if (megaAction != nullptr &&
                             __this->setupPokeAction_FromClientInstruction(megaAction, &inst, clientID)) {
                             actionContainer->Add(&megaAction);
-                            queuedMegaForClient = true;
+                            if (!isPrimalSlot) {
+                                queuedMegaForClient = true;
+                            }
                         }
                     }
                     inst.fields.raw &= ~static_cast<long>(mega::kMegaFlagMask);
@@ -2165,6 +2498,9 @@ void installSharedPostInitHooks() {
     PersonalSystem$$GetGrowTable::InstallAtOffset(0x024a1790);
     PersonalSystem$$LoadEvolutionTable::InstallAtOffset(0x024a2240);
     CalcTool$$GetTokuseiNo::InstallAtOffset(0x024ae1f0);
+    AudioInstance$$Play::InstallAtOffset(0x021273d0);
+    AudioManager$$PostEvent::InstallAtOffset(0x021eb100);
+    AudioManager$$PlaySe::InstallAtOffset(0x021eb8d0);
     SubContents_Utils$$PlayVoice::InstallAtOffset(0x01864180);
     SubContents_Utils$$GetPokemonAssetbundleName::InstallAtOffset(0x0186b360);
     DataManager$$GetPokemonCatalog::InstallAtOffset(0x02cc76a0);

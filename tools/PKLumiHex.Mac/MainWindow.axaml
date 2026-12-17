@@ -1,234 +1,571 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PKLumiHex.Mac.MainWindow"
-        Title="PKLumiHex — Luminescent Platinum Save Editor"
-        Width="1180" Height="780"
-        MinWidth="960" MinHeight="660">
-  <DockPanel Margin="16">
-    <!-- Top Header Bar -->
-    <Border DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,12">
+        Title="PKLumiHeX — Luminescent Platinum Save Editor (macOS)"
+        Width="1280" Height="820"
+        MinWidth="1060" MinHeight="700">
+  <DockPanel>
+    <!-- Top Menu Bar (Windows PKHeX style) -->
+    <Menu DockPanel.Dock="Top" Background="#111622" BorderBrush="#263044" BorderThickness="0,0,0,1">
+      <MenuItem Header="_File">
+        <MenuItem Header="Open Save (SaveData.bin)..." Click="OnOpenClick" />
+        <MenuItem Name="MenuSave" Header="Save (+ .bak)" Click="OnSaveClick" IsEnabled="False" />
+        <MenuItem Name="MenuSaveAs" Header="Save As..." Click="OnSaveAsClick" IsEnabled="False" />
+        <Separator />
+        <MenuItem Name="MenuLoadPb8" Header="Load .pb8 / .pk8 into Editor..." Click="OnLoadPb8Click" IsEnabled="False" />
+        <MenuItem Name="MenuExportPb8" Header="Export Editor Pokémon as .pb8..." Click="OnExportEditorPb8Click" IsEnabled="False" />
+        <Separator />
+        <MenuItem Header="Exit" Click="OnExitClick" />
+      </MenuItem>
+      <MenuItem Header="_Tools">
+        <MenuItem Name="MenuNewPokemon" Header="New Pokémon (Blank Legal Template)" Click="OnNewPokemonClick" IsEnabled="False" />
+        <MenuItem Name="MenuLegalEncounter" Header="Generate Legal Encounter for Species" Click="OnGenerateLegalClick" IsEnabled="False" />
+        <Separator />
+        <MenuItem Name="MenuShowdownImport" Header="Import Showdown Set..." Click="OnShowdownImportClick" IsEnabled="False" />
+        <MenuItem Name="MenuShowdownImportClip" Header="Import Showdown Set from Clipboard" Click="OnShowdownImportClipboardClick" IsEnabled="False" />
+        <MenuItem Name="MenuShowdownExportClip" Header="Export Editor Set to Clipboard" Click="OnShowdownExportClipboardClick" IsEnabled="False" />
+        <Separator />
+        <MenuItem Name="MenuLegality" Header="Check Legality Report" Click="OnLegalityReportClick" IsEnabled="False" />
+        <MenuItem Name="MenuSortBox" Header="Sort Current Box by National Dex #" Click="OnSortBoxClick" IsEnabled="False" />
+        <MenuItem Name="MenuHealParty" Header="Heal Party &amp; Refresh Checksums" Click="OnHealPartyClick" IsEnabled="False" />
+      </MenuItem>
+      <MenuItem Header="_Options">
+        <MenuItem Header="Toggle Dark / Light Theme" Click="OnToggleThemeClick" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Bottom Status Bar -->
+    <Border DockPanel.Dock="Bottom" Background="#101520" BorderBrush="#263044" BorderThickness="0,1,0,0" Padding="12,5">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Text="PKLumiHex" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <Button Name="OpenButton" Classes="primary" Content="Open Save..." Click="OnOpenClick" />
-          <Button Name="SaveButton" Classes="subtle" Content="Save (+ .bak)" Click="OnSaveClick" IsEnabled="False" />
-          <Button Name="SaveAsButton" Classes="subtle" Content="Save As..." Click="OnSaveAsClick" IsEnabled="False" />
-        </StackPanel>
-        <Border DockPanel.Dock="Right" Background="#141821" CornerRadius="6" Padding="10,5" VerticalAlignment="Center">
-          <TextBlock Name="StatusText" FontSize="12" Foreground="#94A3B8" Text="Open a Luminescent Platinum SaveData.bin to begin." />
-        </Border>
+        <TextBlock Name="StatusText" DockPanel.Dock="Left" FontSize="12" Foreground="#94A3B8"
+                   Text="Open a Luminescent Platinum SaveData.bin (File → Open Save) to begin." />
+        <TextBlock Name="ActiveSlotText" DockPanel.Dock="Right" FontSize="12" Foreground="#60A5FA" FontWeight="SemiBold"
+                   Text="No save loaded" />
       </DockPanel>
     </Border>
 
-    <!-- Main Workspace Tabs -->
-    <TabControl Name="MainTabs" IsEnabled="False">
-      <!-- TAB 1: PARTY & BOXES -->
-      <TabItem Header="Party &amp; Boxes">
-        <Grid ColumnDefinitions="330,*" Margin="0,10,0,0">
-          <!-- Left Sidebar: Container + Slots -->
-          <Border Grid.Column="0" Classes="card" Margin="0,0,12,0">
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
-                <TextBlock Classes="section" Text="STORAGE" />
-                <ComboBox Name="ContainerPicker" HorizontalAlignment="Stretch" SelectionChanged="OnContainerChanged" />
-              </StackPanel>
-              <ListBox Name="SlotList" Background="Transparent" SelectionChanged="OnSlotSelected" />
-            </DockPanel>
-          </Border>
+    <!-- Quick Action Toolbar -->
+    <Border DockPanel.Dock="Top" Background="#181F2E" BorderBrush="#263044" BorderThickness="0,0,0,1" Padding="12,7">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="Open Save..." Click="OnOpenClick" />
+          <Button Name="SaveButton" Classes="subtle" Content="Save (+ .bak)" Click="OnSaveClick" IsEnabled="False" />
+          <Button Name="SaveAsButton" Classes="subtle" Content="Save As..." Click="OnSaveAsClick" IsEnabled="False" />
+          <Border Width="1" Background="#2E3A52" Margin="4,2" />
+          <Button Name="NewMonButton" Classes="accent" Content="+ New Pokémon" Click="OnNewPokemonClick" IsEnabled="False" />
+          <Button Name="ShowdownBtn" Classes="subtle" Content="Showdown Import" Click="OnShowdownImportClick" IsEnabled="False" />
+        </StackPanel>
+        <TextBlock Name="SaveSummaryBadge" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12" Foreground="#CBD5E1" />
+      </DockPanel>
+    </Border>
 
-          <!-- Right Panel: Pokémon Inspector -->
-          <ScrollViewer Grid.Column="1">
-            <StackPanel Spacing="12">
-              <!-- Summary Header Card -->
-              <Border Classes="card">
-                <DockPanel>
-                  <StackPanel DockPanel.Dock="Left">
-                    <TextBlock Name="SlotHeader" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" Text="Select a Pokémon slot" />
-                    <TextBlock Name="SlotSubheader" FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0" Text="Changes apply to the selected slot when you click Apply." />
-                  </StackPanel>
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button Classes="accent" Content="Equip Charizardite X" Click="OnGiveCharizarditeX" />
-                    <Button Classes="accent" Content="Equip Charizardite Y" Click="OnGiveCharizarditeY" />
-                  </StackPanel>
-                </DockPanel>
+    <!-- Classic Two-Pane PKHeX Workspace -->
+    <Grid Name="WorkspaceGrid" ColumnDefinitions="460,*" Margin="10" IsEnabled="False">
+      <!-- ==================== LEFT PANE: POKÉMON EDITOR ==================== -->
+      <Border Grid.Column="0" Classes="card" Margin="0,0,10,0">
+        <DockPanel>
+          <!-- Live Sprite & Legality Header -->
+          <Border Name="EditorDropZone" DockPanel.Dock="Top" Background="#131926" BorderBrush="#2A354D" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+            <Grid ColumnDefinitions="84,*,Auto">
+              <!-- Live Sprite Preview Box -->
+              <Border Grid.Column="0" Width="76" Height="76" Background="#1B2336" BorderBrush="#334155" BorderThickness="1" CornerRadius="8">
+                <Grid>
+                  <Image Name="EditorSpriteImage" Width="68" Height="68" Stretch="Uniform" />
+                  <Image Name="EditorShinyOverlay" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="2" IsVisible="False" />
+                  <Image Name="EditorHeldItemOverlay" Width="20" Height="20" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2" IsVisible="False" />
+                  <Image Name="EditorBallOverlay" Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2" />
+                </Grid>
               </Border>
 
-              <!-- Core Identity Card -->
-              <Border Classes="card">
-                <StackPanel Spacing="10">
-                  <TextBlock Classes="section" Text="IDENTITY &amp; HELD ITEM" />
-                  <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
-                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,10,10">
-                      <TextBlock Classes="fieldLabel" Text="Species (search by name or ID)" />
-                      <AutoCompleteBox Name="SpeciesAutoBox" Watermark="e.g. Charizard" FilterMode="Contains" />
+              <!-- Title + Legality + Quick Toggles -->
+              <StackPanel Grid.Column="1" Margin="8,0,6,0" VerticalAlignment="Center" Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Name="LegalityButton" Background="Transparent" Padding="2" Click="OnLegalityReportClick" ToolTip.Tip="Click to view full Legality Report">
+                    <Image Name="LegalityIcon" Width="18" Height="18" />
+                  </Button>
+                  <TextBlock Name="EditorTitleText" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" Text="New Pokémon" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Name="EditorSubtitleText" FontSize="11" Foreground="#94A3B8" Text="Select a slot or click + New Pokémon" />
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0">
+                  <Button Name="ShinyToggleBtn" Classes="subtle" Content="★ Shiny: Off" FontSize="11" Padding="7,3" Click="OnShinyToggleClick" />
+                  <Button Name="GenderToggleBtn" Classes="subtle" Content="♂ Male" FontSize="11" Padding="7,3" Click="OnGenderToggleClick" />
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Set / Legal Gen Buttons -->
+              <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center">
+                <Button Classes="primary" Content="Set to Slot" FontSize="11" Padding="9,5" Click="OnApplyToSelectedSlotClick" ToolTip.Tip="Write editor Pokémon into the currently selected Box/Party slot" />
+                <Button Classes="subtle" Content="Legal Gen" FontSize="11" Padding="9,4" Click="OnGenerateLegalClick" ToolTip.Tip="Generate a legal BDSP/LP encounter for the chosen species" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- 5-Tab PKHeX Editor -->
+          <TabControl Name="EditorTabs">
+            <!-- TAB 1: MAIN -->
+            <TabItem Header="Main">
+              <ScrollViewer>
+                <StackPanel Spacing="8" Margin="0,8,4,4">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="PID (Hex)" />
+                      <TextBox Name="PidBox" FontFamily="Menlo, Consolas, monospace" />
                     </StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,10,10">
+                    <Button Grid.Column="1" Classes="subtle" Content="Reroll" VerticalAlignment="Bottom" Click="OnRerollPidClick" />
+                  </Grid>
+
+                  <StackPanel>
+                    <TextBlock Classes="fieldLabel" Text="Species (search by name or ID)" />
+                    <AutoCompleteBox Name="SpeciesAutoBox" Watermark="e.g. Charizard" FilterMode="Contains" LostFocus="OnEditorIdentityChanged" />
+                  </StackPanel>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
                       <TextBlock Classes="fieldLabel" Text="Nickname" />
                       <TextBox Name="NicknameBox" Watermark="Nickname" />
                     </StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,10">
-                      <TextBlock Classes="fieldLabel" Text="Held Item (search by name or ID)" />
-                      <AutoCompleteBox Name="HeldItemAutoBox" Watermark="e.g. Charizardite X" FilterMode="Contains" />
-                    </StackPanel>
+                    <CheckBox Grid.Column="1" Name="NicknamedCheck" Content="Nicknamed" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                  </Grid>
 
-                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,10,0">
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Level (1–100)" />
+                      <NumericUpDown Name="LevelSpinner" Minimum="1" Maximum="100" FormatString="0" ValueChanged="OnLevelChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="EXP" />
+                      <NumericUpDown Name="ExpSpinner" Minimum="0" Maximum="1640000" FormatString="0" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Nature" />
+                      <ComboBox Name="NatureCombo" HorizontalAlignment="Stretch" SelectionChanged="OnStatsNatureChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="Stat Nature (Mint)" />
+                      <ComboBox Name="StatNatureCombo" HorizontalAlignment="Stretch" SelectionChanged="OnStatsNatureChanged" />
+                    </StackPanel>
+                  </Grid>
+
+                  <StackPanel>
+                    <TextBlock Classes="fieldLabel" Text="Held Item (includes all 92 Mega Stones + Primal Orbs)" />
+                    <AutoCompleteBox Name="HeldItemAutoBox" Watermark="e.g. Charizardite X, Red Orb" FilterMode="Contains" LostFocus="OnEditorIdentityChanged" />
+                  </StackPanel>
+
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
                       <TextBlock Classes="fieldLabel" Text="Ability (search by name or ID)" />
                       <AutoCompleteBox Name="AbilityAutoBox" Watermark="e.g. Blaze" FilterMode="Contains" />
                     </StackPanel>
-                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,*" Margin="0,0,10,0">
-                      <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                        <TextBlock Classes="fieldLabel" Text="Level (1–100)" />
-                        <NumericUpDown Name="LevelSpinner" Minimum="1" Maximum="100" Increment="1" FormatString="0" />
+                    <Grid Grid.Column="1" ColumnDefinitions="*,*">
+                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                        <TextBlock Classes="fieldLabel" Text="Form" />
+                        <NumericUpDown Name="FormSpinner" Minimum="0" Maximum="64" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" HorizontalContentAlignment="Center" ValueChanged="OnFormChanged" />
                       </StackPanel>
                       <StackPanel Grid.Column="1">
-                        <TextBlock Classes="fieldLabel" Text="Form" />
-                        <NumericUpDown Name="FormSpinner" Minimum="0" Maximum="64" Increment="1" FormatString="0" />
+                        <TextBlock Classes="fieldLabel" Text="Friendship" />
+                        <NumericUpDown Name="FriendshipSpinner" Minimum="0" Maximum="255" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" HorizontalContentAlignment="Center" />
                       </StackPanel>
                     </Grid>
-                    <StackPanel Grid.Row="1" Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,4">
-                      <CheckBox Name="ShinyCheck" Content="Shiny Pokémon ★" FontWeight="SemiBold" Foreground="#FBBF24" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                      <TextBlock Classes="fieldLabel" Text="Language" />
+                      <ComboBox Name="LanguageCombo" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <CheckBox Grid.Column="1" Name="IsEggCheck" Content="Egg" VerticalAlignment="Bottom" Margin="0,0,8,4" IsCheckedChanged="OnEggCheckedChanged" />
+                    <CheckBox Grid.Column="2" Name="PkrsInfectedCheck" Content="PKRS" VerticalAlignment="Bottom" Margin="0,0,8,4" />
+                    <CheckBox Grid.Column="3" Name="PkrsCuredCheck" Content="Cured" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                  </Grid>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 2: MET -->
+            <TabItem Header="Met">
+              <ScrollViewer>
+                <StackPanel Spacing="9" Margin="0,8,4,4">
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Origin Game" />
+                      <ComboBox Name="OriginGameCombo" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="Poké Ball" />
+                      <ComboBox Name="BallCombo" HorizontalAlignment="Stretch" SelectionChanged="OnBallChanged" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,110">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Met Location ID" />
+                      <NumericUpDown Name="MetLocationSpinner" Minimum="0" Maximum="65535" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="Met Level" />
+                      <NumericUpDown Name="MetLevelSpinner" Minimum="0" Maximum="100" FormatString="0" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                      <TextBlock Classes="fieldLabel" Text="Met Date (YYYY-MM-DD)" />
+                      <TextBox Name="MetDateBox" Watermark="2026-11-28" />
+                    </StackPanel>
+                    <CheckBox Grid.Column="1" Name="FatefulCheck" Content="Fateful Encounter" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                  </Grid>
+
+                  <Border Height="1" Background="#2A3346" Margin="0,4" />
+                  <TextBlock Classes="section" Text="EGG MET CONDITIONS" />
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Egg Met Location ID" />
+                      <NumericUpDown Name="EggLocationSpinner" Minimum="0" Maximum="65535" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="Egg Met Date (YYYY-MM-DD)" />
+                      <TextBox Name="EggDateBox" Watermark="(optional)" />
                     </StackPanel>
                   </Grid>
                 </StackPanel>
-              </Border>
+              </ScrollViewer>
+            </TabItem>
 
-              <!-- Moves Card -->
-              <Border Classes="card">
-                <StackPanel Spacing="8">
-                  <TextBlock Classes="section" Text="MOVESET (SEARCH BY NAME OR ID)" />
-                  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
-                    <AutoCompleteBox Grid.Row="0" Grid.Column="0" Name="Move1AutoBox" Watermark="Move 1" FilterMode="Contains" Margin="0,0,10,8" />
-                    <AutoCompleteBox Grid.Row="0" Grid.Column="1" Name="Move2AutoBox" Watermark="Move 2" FilterMode="Contains" Margin="0,0,0,8" />
-                    <AutoCompleteBox Grid.Row="1" Grid.Column="0" Name="Move3AutoBox" Watermark="Move 3" FilterMode="Contains" Margin="0,0,10,0" />
-                    <AutoCompleteBox Grid.Row="1" Grid.Column="1" Name="Move4AutoBox" Watermark="Move 4" FilterMode="Contains" />
+            <!-- TAB 3: STATS -->
+            <TabItem Header="Stats">
+              <ScrollViewer>
+                <StackPanel Spacing="8" Margin="0,8,4,4">
+                  <Grid ColumnDefinitions="38,38,*,34,*,48" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldLabel" Text="Stat" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="fieldLabel" Text="Base" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Classes="fieldLabel" Text="IV (0–31)" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="3" Classes="fieldLabel" Text="HT" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="4" Classes="fieldLabel" Text="EV (0–252)" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="5" Classes="fieldLabel" Text="Final" HorizontalAlignment="Right" />
+
+                    <!-- HP -->
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="HP" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Name="BaseHpText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#94A3B8" />
+                    <NumericUpDown Grid.Row="1" Grid.Column="2" Name="IvHpSpinner" Minimum="0" Maximum="31" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <CheckBox Grid.Row="1" Grid.Column="3" Name="HtHpCheck" HorizontalAlignment="Center" IsCheckedChanged="OnStatsCheckChanged" />
+                    <NumericUpDown Grid.Row="1" Grid.Column="4" Name="EvHpSpinner" Minimum="0" Maximum="252" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <TextBlock Grid.Row="1" Grid.Column="5" Name="FinalHpText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#60A5FA" />
+
+                    <!-- Atk -->
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Atk" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Name="BaseAtkText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#94A3B8" />
+                    <NumericUpDown Grid.Row="2" Grid.Column="2" Name="IvAtkSpinner" Minimum="0" Maximum="31" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <CheckBox Grid.Row="2" Grid.Column="3" Name="HtAtkCheck" HorizontalAlignment="Center" IsCheckedChanged="OnStatsCheckChanged" />
+                    <NumericUpDown Grid.Row="2" Grid.Column="4" Name="EvAtkSpinner" Minimum="0" Maximum="252" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <TextBlock Grid.Row="2" Grid.Column="5" Name="FinalAtkText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#60A5FA" />
+
+                    <!-- Def -->
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Def" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Name="BaseDefText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#94A3B8" />
+                    <NumericUpDown Grid.Row="3" Grid.Column="2" Name="IvDefSpinner" Minimum="0" Maximum="31" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <CheckBox Grid.Row="3" Grid.Column="3" Name="HtDefCheck" HorizontalAlignment="Center" IsCheckedChanged="OnStatsCheckChanged" />
+                    <NumericUpDown Grid.Row="3" Grid.Column="4" Name="EvDefSpinner" Minimum="0" Maximum="252" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <TextBlock Grid.Row="3" Grid.Column="5" Name="FinalDefText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#60A5FA" />
+
+                    <!-- SpA -->
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="SpA" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Name="BaseSpaText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#94A3B8" />
+                    <NumericUpDown Grid.Row="4" Grid.Column="2" Name="IvSpaSpinner" Minimum="0" Maximum="31" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <CheckBox Grid.Row="4" Grid.Column="3" Name="HtSpaCheck" HorizontalAlignment="Center" IsCheckedChanged="OnStatsCheckChanged" />
+                    <NumericUpDown Grid.Row="4" Grid.Column="4" Name="EvSpaSpinner" Minimum="0" Maximum="252" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <TextBlock Grid.Row="4" Grid.Column="5" Name="FinalSpaText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#60A5FA" />
+
+                    <!-- SpD -->
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="SpD" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Name="BaseSpdText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#94A3B8" />
+                    <NumericUpDown Grid.Row="5" Grid.Column="2" Name="IvSpdSpinner" Minimum="0" Maximum="31" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <CheckBox Grid.Row="5" Grid.Column="3" Name="HtSpdCheck" HorizontalAlignment="Center" IsCheckedChanged="OnStatsCheckChanged" />
+                    <NumericUpDown Grid.Row="5" Grid.Column="4" Name="EvSpdSpinner" Minimum="0" Maximum="252" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <TextBlock Grid.Row="5" Grid.Column="5" Name="FinalSpdText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#60A5FA" />
+
+                    <!-- Spe -->
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Spe" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Name="BaseSpeText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#94A3B8" />
+                    <NumericUpDown Grid.Row="6" Grid.Column="2" Name="IvSpeSpinner" Minimum="0" Maximum="31" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <CheckBox Grid.Row="6" Grid.Column="3" Name="HtSpeCheck" HorizontalAlignment="Center" IsCheckedChanged="OnStatsCheckChanged" />
+                    <NumericUpDown Grid.Row="6" Grid.Column="4" Name="EvSpeSpinner" Minimum="0" Maximum="252" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" Margin="3,2" HorizontalContentAlignment="Center" ValueChanged="OnStatsNumericChanged" />
+                    <TextBlock Grid.Row="6" Grid.Column="5" Name="FinalSpeText" Text="0" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#60A5FA" />
                   </Grid>
-                </StackPanel>
-              </Border>
 
-              <!-- Stats Card (IVs & EVs) -->
-              <Border Classes="card">
-                <StackPanel Spacing="10">
+                  <DockPanel Margin="0,4,0,0">
+                    <TextBlock Name="EvTotalText" DockPanel.Dock="Left" FontSize="12" FontWeight="SemiBold" Foreground="#CBD5E1" Text="EV Total: 0 / 510" />
+                    <TextBlock Name="HiddenPowerText" DockPanel.Dock="Right" FontSize="12" Foreground="#94A3B8" Text="Hidden Power: Dark" />
+                  </DockPanel>
+
+                  <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <Button Classes="subtle" Content="6×31 IVs" FontSize="11" Margin="0,0,6,6" Click="OnMaxIvsClick" />
+                    <Button Classes="subtle" Content="Random IVs" FontSize="11" Margin="0,0,6,6" Click="OnRandomIvsClick" />
+                    <Button Classes="subtle" Content="252 Atk / 252 Spe" FontSize="11" Margin="0,0,6,6" Click="OnEvPhysSweepClick" />
+                    <Button Classes="subtle" Content="252 SpA / 252 Spe" FontSize="11" Margin="0,0,6,6" Click="OnEvSpecSweepClick" />
+                    <Button Classes="subtle" Content="Clear EVs" FontSize="11" Margin="0,0,6,6" Click="OnClearEvsClick" />
+                  </WrapPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 4: ATTACKS -->
+            <TabItem Header="Attacks">
+              <ScrollViewer>
+                <StackPanel Spacing="8" Margin="0,8,4,4">
                   <DockPanel>
-                    <TextBlock DockPanel.Dock="Left" Classes="section" Text="INDIVIDUAL VALUES (IVs) &amp; EFFORT VALUES (EVs)" VerticalAlignment="Center" />
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                      <TextBlock Name="EvTotalText" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center" Text="EV Total: 0 / 510" />
-                      <Button Classes="subtle" Content="Max IVs (6×31)" Click="OnMaxIvsClick" />
+                    <TextBlock DockPanel.Dock="Left" Classes="section" Text="CURRENT MOVES" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                      <Button Classes="subtle" Content="Suggest Legal" FontSize="11" Padding="7,3" Click="OnSuggestMovesClick" />
+                      <Button Classes="subtle" Content="Max PP Ups" FontSize="11" Padding="7,3" Click="OnMaxPpUpsClick" />
                     </StackPanel>
                   </DockPanel>
 
-                  <Grid ColumnDefinitions="*,*,*,*,*,*" RowDefinitions="Auto,Auto,Auto">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldLabel" Text="HP" />
-                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="fieldLabel" Text="Atk" />
-                    <TextBlock Grid.Row="0" Grid.Column="2" Classes="fieldLabel" Text="Def" />
-                    <TextBlock Grid.Row="0" Grid.Column="3" Classes="fieldLabel" Text="SpA" />
-                    <TextBlock Grid.Row="0" Grid.Column="4" Classes="fieldLabel" Text="SpD" />
-                    <TextBlock Grid.Row="0" Grid.Column="5" Classes="fieldLabel" Text="Spe" />
+                  <Grid ColumnDefinitions="*,68" RowDefinitions="Auto,Auto,Auto,Auto">
+                    <AutoCompleteBox Grid.Row="0" Grid.Column="0" Name="Move1AutoBox" Watermark="Move 1" FilterMode="Contains" Margin="0,0,6,6" />
+                    <NumericUpDown Grid.Row="0" Grid.Column="1" Name="PpUp1Spinner" Minimum="0" Maximum="3" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" HorizontalContentAlignment="Center" Margin="0,0,0,6" ToolTip.Tip="PP Ups (0–3)" />
 
-                    <NumericUpDown Grid.Row="1" Grid.Column="0" Name="IvHpSpinner" Minimum="0" Maximum="31" FormatString="0" Margin="0,0,6,8" />
-                    <NumericUpDown Grid.Row="1" Grid.Column="1" Name="IvAtkSpinner" Minimum="0" Maximum="31" FormatString="0" Margin="0,0,6,8" />
-                    <NumericUpDown Grid.Row="1" Grid.Column="2" Name="IvDefSpinner" Minimum="0" Maximum="31" FormatString="0" Margin="0,0,6,8" />
-                    <NumericUpDown Grid.Row="1" Grid.Column="3" Name="IvSpaSpinner" Minimum="0" Maximum="31" FormatString="0" Margin="0,0,6,8" />
-                    <NumericUpDown Grid.Row="1" Grid.Column="4" Name="IvSpdSpinner" Minimum="0" Maximum="31" FormatString="0" Margin="0,0,6,8" />
-                    <NumericUpDown Grid.Row="1" Grid.Column="5" Name="IvSpeSpinner" Minimum="0" Maximum="31" FormatString="0" Margin="0,0,0,8" />
+                    <AutoCompleteBox Grid.Row="1" Grid.Column="0" Name="Move2AutoBox" Watermark="Move 2" FilterMode="Contains" Margin="0,0,6,6" />
+                    <NumericUpDown Grid.Row="1" Grid.Column="1" Name="PpUp2Spinner" Minimum="0" Maximum="3" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" HorizontalContentAlignment="Center" Margin="0,0,0,6" ToolTip.Tip="PP Ups (0–3)" />
 
-                    <NumericUpDown Grid.Row="2" Grid.Column="0" Name="EvHpSpinner" Minimum="0" Maximum="252" FormatString="0" Margin="0,0,6,0" ValueChanged="OnEvChanged" />
-                    <NumericUpDown Grid.Row="2" Grid.Column="1" Name="EvAtkSpinner" Minimum="0" Maximum="252" FormatString="0" Margin="0,0,6,0" ValueChanged="OnEvChanged" />
-                    <NumericUpDown Grid.Row="2" Grid.Column="2" Name="EvDefSpinner" Minimum="0" Maximum="252" FormatString="0" Margin="0,0,6,0" ValueChanged="OnEvChanged" />
-                    <NumericUpDown Grid.Row="2" Grid.Column="3" Name="EvSpaSpinner" Minimum="0" Maximum="252" FormatString="0" Margin="0,0,6,0" ValueChanged="OnEvChanged" />
-                    <NumericUpDown Grid.Row="2" Grid.Column="4" Name="EvSpdSpinner" Minimum="0" Maximum="252" FormatString="0" Margin="0,0,6,0" ValueChanged="OnEvChanged" />
-                    <NumericUpDown Grid.Row="2" Grid.Column="5" Name="EvSpeSpinner" Minimum="0" Maximum="252" FormatString="0" ValueChanged="OnEvChanged" />
+                    <AutoCompleteBox Grid.Row="2" Grid.Column="0" Name="Move3AutoBox" Watermark="Move 3" FilterMode="Contains" Margin="0,0,6,6" />
+                    <NumericUpDown Grid.Row="2" Grid.Column="1" Name="PpUp3Spinner" Minimum="0" Maximum="3" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" HorizontalContentAlignment="Center" Margin="0,0,0,6" ToolTip.Tip="PP Ups (0–3)" />
+
+                    <AutoCompleteBox Grid.Row="3" Grid.Column="0" Name="Move4AutoBox" Watermark="Move 4" FilterMode="Contains" Margin="0,0,6,0" />
+                    <NumericUpDown Grid.Row="3" Grid.Column="1" Name="PpUp4Spinner" Minimum="0" Maximum="3" Increment="1" FormatString="0" ShowButtonSpinner="False" ClipValueToMinMax="True" MinWidth="0" Padding="6,4" HorizontalContentAlignment="Center" ToolTip.Tip="PP Ups (0–3)" />
                   </Grid>
+
+                  <Border Height="1" Background="#2A3346" Margin="0,4" />
+                  <TextBlock Classes="section" Text="RELEARN MOVES" />
+                  <StackPanel Spacing="6">
+                    <AutoCompleteBox Name="Relearn1AutoBox" Watermark="Relearn Move 1" FilterMode="Contains" />
+                    <AutoCompleteBox Name="Relearn2AutoBox" Watermark="Relearn Move 2" FilterMode="Contains" />
+                    <AutoCompleteBox Name="Relearn3AutoBox" Watermark="Relearn Move 3" FilterMode="Contains" />
+                    <AutoCompleteBox Name="Relearn4AutoBox" Watermark="Relearn Move 4" FilterMode="Contains" />
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 5: OT / MISC -->
+            <TabItem Header="OT / Misc">
+              <ScrollViewer>
+                <StackPanel Spacing="9" Margin="0,8,4,4">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Original Trainer (OT)" />
+                      <TextBox Name="OtNameBox" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="OT Gender" />
+                      <ComboBox Name="OtGenderCombo" Width="90">
+                        <ComboBoxItem Content="♂ Male" />
+                        <ComboBoxItem Content="♀ Female" />
+                      </ComboBox>
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="TID (0–65535)" />
+                      <NumericUpDown Name="TidSpinner" Minimum="0" Maximum="65535" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="SID (0–65535)" />
+                      <NumericUpDown Name="SidSpinner" Minimum="0" Maximum="65535" FormatString="0" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Encryption Constant (Hex)" />
+                      <TextBox Name="EcBox" FontFamily="Menlo, Consolas, monospace" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="subtle" Content="Reroll" VerticalAlignment="Bottom" Click="OnRerollEcClick" />
+                  </Grid>
+
+                  <StackPanel>
+                    <TextBlock Classes="fieldLabel" Text="Latest Handler (HT)" />
+                    <TextBox Name="HtNameBox" Watermark="(optional)" />
+                  </StackPanel>
+
+                  <StackPanel>
+                    <TextBlock Classes="fieldLabel" Text="Markings" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <CheckBox Name="MarkCircle" Content="●" />
+                      <CheckBox Name="MarkTriangle" Content="▲" />
+                      <CheckBox Name="MarkSquare" Content="■" />
+                      <CheckBox Name="MarkHeart" Content="♥" />
+                      <CheckBox Name="MarkStar" Content="★" />
+                      <CheckBox Name="MarkDiamond" Content="◆" />
+                    </StackPanel>
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </DockPanel>
+      </Border>
+
+      <!-- ==================== RIGHT PANE: BOX / PARTY / BAG / SAV ==================== -->
+      <TabControl Grid.Column="1" Name="RightTabs">
+        <!-- TAB 1: BOX & PARTY SPRITE GRIDS -->
+        <TabItem Header="Box &amp; Party">
+          <DockPanel Margin="0,6,0,0">
+            <!-- Docked 6-Slot Party Strip at Bottom (Drag & Drop directly with Box!) -->
+            <Border DockPanel.Dock="Bottom" Classes="card" Margin="0,8,0,0">
+              <StackPanel Spacing="6">
+                <DockPanel>
+                  <TextBlock Name="PartyHeaderText" DockPanel.Dock="Left" Classes="section" Text="PARTY (0 / 6) — Drag &amp; Drop freely between Box and Party" VerticalAlignment="Center" />
+                  <Button DockPanel.Dock="Right" Classes="subtle" Content="Heal Party" FontSize="11" Padding="8,3" Click="OnHealPartyClick" />
+                </DockPanel>
+                <UniformGrid Name="PartyGrid" Rows="1" Columns="6" />
+              </StackPanel>
+            </Border>
+
+            <!-- 6×5 (30-Slot) Box Sprite Grid -->
+            <Border Classes="card">
+              <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,165,Auto" Margin="0,0,0,8">
+                  <Button Grid.Column="0" Name="PrevBoxBtn" Classes="subtle" Content="◀" Width="38" Click="OnPrevBoxClick" ToolTip.Tip="Previous Box (drag a Pokémon here to switch box)" />
+                  <ComboBox Grid.Column="1" Name="BoxPicker" HorizontalAlignment="Stretch" Margin="6,0" SelectionChanged="OnBoxChanged" />
+                  <Button Grid.Column="2" Name="NextBoxBtn" Classes="subtle" Content="▶" Width="38" Click="OnNextBoxClick" ToolTip.Tip="Next Box (drag a Pokémon here to switch box)" />
+                  <TextBox Grid.Column="3" Name="BoxSearchBox" Margin="8,0,6,0" Watermark="Highlight species..." TextChanged="OnBoxSearchChanged" />
+                  <Button Grid.Column="4" Classes="accent" Content="+ Add to Box" FontSize="11" Click="OnAddEditorToFirstOpenBoxClick" ToolTip.Tip="Place the editor Pokémon into the first empty slot in this box" />
+                </Grid>
+
+                <UniformGrid Name="BoxGrid" Rows="5" Columns="6" />
+              </DockPanel>
+            </Border>
+          </DockPanel>
+        </TabItem>
+
+        <!-- TAB 2: BAG / ITEMS -->
+        <TabItem Header="Bag">
+          <Grid ColumnDefinitions="*,310" Margin="0,8,0,0">
+            <Border Grid.Column="0" Classes="card" Margin="0,0,10,0">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                  <ComboBox Name="PocketPicker" Width="210" SelectionChanged="OnPocketChanged" />
+                  <TextBox Name="BagFilterBox" Width="200" Watermark="Filter owned items..." TextChanged="OnBagFilterChanged" />
+                </StackPanel>
+                <ListBox Name="BagItemList" Background="Transparent" SelectionChanged="OnBagItemSelected" />
+              </DockPanel>
+            </Border>
+
+            <StackPanel Grid.Column="1" Spacing="10">
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="section" Text="ADD OR EDIT ITEM" />
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" Background="#131926" BorderBrush="#2A354D" BorderThickness="1" CornerRadius="6">
+                      <Image Name="BagItemSpritePreview" Width="28" Height="28" Stretch="Uniform" />
+                    </Border>
+                    <AutoCompleteBox Name="BagItemAutoBox" Width="230" Watermark="e.g. Charizardite X, Red Orb" FilterMode="Contains" LostFocus="OnBagItemAutoLostFocus" />
+                  </StackPanel>
+                  <StackPanel>
+                    <TextBlock Classes="fieldLabel" Text="Quantity (0 removes)" />
+                    <NumericUpDown Name="BagItemCountSpinner" Minimum="0" Maximum="999" Value="1" FormatString="0" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="primary" Content="Set Item" Click="OnAddBagItemClick" />
+                    <Button Classes="subtle" Content="Remove" Click="OnRemoveBagItemClick" />
+                  </StackPanel>
+                  <TextBlock Name="BagStatusText" TextWrapping="Wrap" FontSize="11" Foreground="#34D399" />
                 </StackPanel>
               </Border>
 
-              <!-- Apply Footer -->
-              <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,2,0,8">
-                <Button Classes="primary" Content="Apply Changes to Slot" Click="OnApplyPokemonClick" />
-                <TextBlock Name="PokemonStatusText" VerticalAlignment="Center" Foreground="#34D399" FontWeight="SemiBold" />
-              </StackPanel>
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="section" Text="MEGA &amp; PRIMAL QUICK KITS" />
+                  <TextBlock FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"
+                             Text="Grant Key Items (Mega Ring/Bracelet/Key Stone), Primal Orbs (Red/Blue Orb), or all 92 Mega Stones." />
+                  <Button Classes="accent" Content="Grant Mega &amp; Primal Kit" HorizontalAlignment="Stretch" Click="OnGrantMegaKitClick" />
+                  <Button Classes="subtle" Content="Grant All 92 Mega Stones + Orbs" HorizontalAlignment="Stretch" Click="OnGrantAllMegaStonesClick" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Grid>
+        </TabItem>
+
+        <!-- TAB 3: SAV / TRAINER / POKÉDEX -->
+        <TabItem Header="SAV">
+          <ScrollViewer Margin="0,8,0,0">
+            <StackPanel Spacing="10" MaxWidth="620" HorizontalAlignment="Left">
+              <Border Classes="card">
+                <StackPanel Spacing="9">
+                  <TextBlock Classes="section" Text="TRAINER INFO" />
+                  <Grid ColumnDefinitions="*,140">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                      <TextBlock Classes="fieldLabel" Text="Trainer Name (OT)" />
+                      <TextBox Name="TrainerNameBox" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Classes="fieldLabel" Text="Gender" />
+                      <ComboBox Name="TrainerGenderCombo" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="♂ Male" />
+                        <ComboBoxItem Content="♀ Female" />
+                      </ComboBox>
+                    </StackPanel>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                      <TextBlock Classes="fieldLabel" Text="TID (0–65535)" />
+                      <NumericUpDown Name="SavTidSpinner" Minimum="0" Maximum="65535" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                      <TextBlock Classes="fieldLabel" Text="SID (0–65535)" />
+                      <NumericUpDown Name="SavSidSpinner" Minimum="0" Maximum="65535" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Classes="fieldLabel" Text="Money (₽)" />
+                      <NumericUpDown Name="MoneySpinner" Minimum="0" Maximum="9999999" Increment="1000" FormatString="0" />
+                    </StackPanel>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,*,*,*">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Hours" />
+                      <NumericUpDown Name="PlayedHoursSpinner" Minimum="0" Maximum="9999" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Minutes" />
+                      <NumericUpDown Name="PlayedMinutesSpinner" Minimum="0" Maximum="59" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Margin="0,0,6,0">
+                      <TextBlock Classes="fieldLabel" Text="Seconds" />
+                      <NumericUpDown Name="PlayedSecondsSpinner" Minimum="0" Maximum="59" FormatString="0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3">
+                      <TextBlock Classes="fieldLabel" Text="Language ID" />
+                      <NumericUpDown Name="LanguageSpinner" Minimum="1" Maximum="10" FormatString="0" />
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Name="VersionText" FontSize="12" Foreground="#94A3B8" />
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Classes="primary" Content="Apply Trainer Info" Click="OnApplyTrainerClick" />
+                    <TextBlock Name="TrainerStatusText" VerticalAlignment="Center" FontSize="12" Foreground="#34D399" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="section" Text="POKÉDEX &amp; SAVE UTILITIES" />
+                  <TextBlock FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"
+                             Text="Register all Pokémon currently in your Party and Boxes into the Pokédex, or register all National Dex species (1–493)." />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="subtle" Content="Register Owned in Pokédex" Click="OnRegisterOwnedPokedexClick" />
+                    <Button Classes="subtle" Content="Complete National Dex (1–493)" Click="OnCompletePokedexClick" />
+                  </StackPanel>
+                  <TextBlock Name="SavToolsStatusText" FontSize="11" Foreground="#34D399" />
+                </StackPanel>
+              </Border>
             </StackPanel>
           </ScrollViewer>
-        </Grid>
-      </TabItem>
-
-      <!-- TAB 2: BAG EDITOR -->
-      <TabItem Header="Bag Editor">
-        <Grid ColumnDefinitions="*,340" Margin="0,10,0,0">
-          <!-- Left: Pocket Filter + Items -->
-          <Border Grid.Column="0" Classes="card" Margin="0,0,12,0">
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
-                <ComboBox Name="PocketPicker" Width="210" SelectionChanged="OnPocketChanged" />
-                <TextBox Name="BagFilterBox" Width="240" Watermark="Filter items in pocket..." TextChanged="OnBagFilterChanged" />
-              </StackPanel>
-              <ListBox Name="BagItemList" Background="Transparent" SelectionChanged="OnBagItemSelected" />
-            </DockPanel>
-          </Border>
-
-          <!-- Right: Add/Edit + Quick Kits -->
-          <StackPanel Grid.Column="1" Spacing="12">
-            <Border Classes="card">
-              <StackPanel Spacing="10">
-                <TextBlock Classes="section" Text="ADD OR EDIT ITEM" />
-                <StackPanel>
-                  <TextBlock Classes="fieldLabel" Text="Item (search by name or ID)" />
-                  <AutoCompleteBox Name="BagItemAutoBox" Watermark="e.g. Charizardite X" FilterMode="Contains" />
-                </StackPanel>
-                <StackPanel>
-                  <TextBlock Classes="fieldLabel" Text="Quantity (0 removes item)" />
-                  <NumericUpDown Name="BagItemCountSpinner" Minimum="0" Maximum="999" Value="1" FormatString="0" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Classes="primary" Content="Set Item" Click="OnAddBagItemClick" />
-                  <Button Classes="subtle" Content="Remove" Click="OnRemoveBagItemClick" />
-                </StackPanel>
-                <TextBlock Name="BagStatusText" TextWrapping="Wrap" FontSize="12" Foreground="#34D399" />
-              </StackPanel>
-            </Border>
-
-            <Border Classes="card">
-              <StackPanel Spacing="10">
-                <TextBlock Classes="section" Text="QUICK KITS" />
-                <TextBlock FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap"
-                           Text="Adds Key Stone (773), Mega Ring (696), Mega Bracelet (744), Charizardite X/Y (660/678), and Absolite / Absolite Z (677/622) — or grant all 92 Mega Stones." />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Classes="accent" Content="Grant Mega Evolution Kit" Click="OnGrantMegaKitClick" />
-                  <Button Content="Grant All 92 Mega Stones" Click="OnGrantAllMegaStonesClick" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </Grid>
-      </TabItem>
-
-      <!-- TAB 3: TRAINER INFO -->
-      <TabItem Header="Trainer Info">
-        <Border Classes="card" MaxWidth="520" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,10,0,0">
-          <StackPanel Spacing="12">
-            <TextBlock Classes="section" Text="TRAINER PROFILE" />
-            <StackPanel>
-              <TextBlock Classes="fieldLabel" Text="Trainer Name (OT)" />
-              <TextBox Name="TrainerNameBox" />
-            </StackPanel>
-            <StackPanel>
-              <TextBlock Classes="fieldLabel" Text="Money (₽)" />
-              <NumericUpDown Name="MoneySpinner" Minimum="0" Maximum="9999999" Increment="1000" FormatString="0" />
-            </StackPanel>
-            <StackPanel>
-              <TextBlock Classes="fieldLabel" Text="Language ID (2 = English)" />
-              <NumericUpDown Name="LanguageSpinner" Minimum="1" Maximum="10" Increment="1" FormatString="0" />
-            </StackPanel>
-            <StackPanel>
-              <TextBlock Classes="fieldLabel" Text="Detected Save Version" />
-              <TextBlock Name="VersionText" FontWeight="SemiBold" Foreground="#F8FAFC" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
-              <Button Classes="primary" Content="Apply Trainer Info" Click="OnApplyTrainerClick" />
-              <TextBlock Name="TrainerStatusText" VerticalAlignment="Center" Foreground="#34D399" />
-            </StackPanel>
-          </StackPanel>
-        </Border>
-      </TabItem>
-    </TabControl>
+        </TabItem>
+      </TabControl>
+    </Grid>
   </DockPanel>
 </Window>

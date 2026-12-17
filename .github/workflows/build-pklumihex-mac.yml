@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/pklumihex-mac
+      - feature/mega-evolution
   workflow_dispatch:
 
 jobs:

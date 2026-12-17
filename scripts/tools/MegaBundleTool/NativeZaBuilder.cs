@@ -26,6 +26,10 @@ internal static partial class Program
 
     private static string ResolveRoleFromVanillaClipName(string? clipName, int slotIndex)
     {
+        // Slot 26 (Roar01) is the spawn/battle-entry roar action; always map to roar01
+        // even when a vanilla donor reuses tokusyu01 in slot 26.
+        if (slotIndex == 26) return "roar01";
+
         if (!string.IsNullOrEmpty(clipName))
         {
             string nl = clipName.ToLowerInvariant();

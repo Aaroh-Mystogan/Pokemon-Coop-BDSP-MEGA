@@ -20,4 +20,26 @@
   <ItemGroup>
     <ProjectReference Include="..\PKLumiHex-upstream\PKHeX.Core\PKHeX.Core.csproj" />
   </ItemGroup>
+
+  <!-- Copy upstream PKHeX PNG sprites natively for macOS (zero System.Drawing / libgdiplus dependency) -->
+  <ItemGroup>
+    <Content Include="..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\Big Pokemon Sprites\*.png"
+             Link="Sprites\poke\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\Big Shiny Sprites\*.png"
+             Link="Sprites\shiny\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\Big Items\*.png"
+             Link="Sprites\items\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\ball\*.png"
+             Link="Sprites\ball\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\Pokemon Sprite Overlays\*.png"
+             Link="Sprites\overlays\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\valid.png;..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\warn.png;..\PKLumiHex-upstream\PKHeX.Drawing.PokeSprite\Resources\img\hint.png"
+             Link="Sprites\ui\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
