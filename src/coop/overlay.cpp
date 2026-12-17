@@ -6,8 +6,6 @@
 //           access" so the game can see your keyboard), Enter sends, Esc
 //           closes, Backspace deletes. New messages show for 12 seconds at
 //           the bottom left; all recent ones show while typing.
-//   Quick chat (controller): hold ZL and press a D-pad direction to send a
-//           ready-made message. Your character stands still while ZL is held.
 //   Prompt: Left/Right (D-pad, stick or arrow keys) to choose, A or Enter to
 //           confirm, B or Esc for Solo / cancel. Keys 1 and 2 pick directly.
 //
@@ -288,21 +286,6 @@ char keyChar(int code, bool shift, bool caps) {
 // ---------------------------------------------------------------- chat + prompt state (render thread)
 
 bool gChatOpen = false;
-bool gQuickOpen = false;  // ZL held: quick chat wheel showing
-
-const char* const kQuick[4] = {"Duo? Meet me at the Gym!", "On my way!", "Wait for me!", "GG!"};  // up, right, left, down
-
-void handleQuickChat() {
-    using B = nn::hid::NpadButton;
-    gQuickOpen = IsConnected() && gIn.pad.mButtons.isBitSet(B::ZL);
-    if (!gQuickOpen) return;
-    int pick = -1;
-    if (padPressed(B::Up)) pick = 0;
-    else if (padPressed(B::Right)) pick = 1;
-    else if (padPressed(B::Left)) pick = 2;
-    else if (padPressed(B::Down)) pick = 3;
-    if (pick >= 0) SendChat(kQuick[pick]);
-}
 char gTyped[201] = {};
 int gTypedLen = 0;
 int gSel = 0;           // highlighted prompt option
@@ -414,23 +397,6 @@ void drawChat(ImDrawList* dl) {
     }
 }
 
-void drawQuickChat(ImDrawList* dl) {
-    if (!gQuickOpen) return;
-    ImVec2 c(1080, 520);
-    dl->AddCircleFilled(c, 120, rgba(20, 24, 40, 0.80f), 32);
-    dl->AddCircle(c, 120, rgba(255, 214, 90, 1), 32, 2.5f);
-    struct Spot { float dx, dy; const char* arrow; } spots[4] = {{0, -78, "^"}, {78, 0, ">"}, {-78, 0, "<"}, {0, 78, "v"}};
-    for (int i = 0; i < 4; i++) {
-        char line[64];
-        snprintf(line, sizeof(line), "%s %s", spots[i].arrow, kQuick[i]);
-        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(17.0f, 1000, 0, line);
-        float x = c.x + spots[i].dx - ts.x / 2;
-        if (x + ts.x > 1270) x = 1270 - ts.x;
-        drawShadowText(dl, 17.0f, ImVec2(x, c.y + spots[i].dy - 9), rgba(255, 255, 255, 1), line, 1);
-    }
-    drawShadowText(dl, 15.0f, ImVec2(c.x - 52, c.y - 8), rgba(255, 214, 90, 1), "Quick chat", 1);
-}
-
 void drawPrompt(ImDrawList* dl, const PromptView& p) {
     if (p.kind == 0) return;
     ImVec2 c(640, 330);
@@ -466,15 +432,13 @@ void frame() {
         handlePromptInput(p);
     } else {
         handleChatInput();
-        if (!gChatOpen) handleQuickChat();
     }
-    gBlockGame = gChatOpen || gQuickOpen || p.kind != 0;
+    gBlockGame = gChatOpen || p.kind != 0;
 
     ImguiNvnBackend::newFrame();
     ImGui::NewFrame();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     drawChat(dl);
-    drawQuickChat(dl);
     drawPrompt(dl, p);
     ImGui::Render();
     ImguiNvnBackend::renderDrawData(ImGui::GetDrawData());

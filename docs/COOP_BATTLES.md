@@ -144,11 +144,6 @@ Every exchange also carries a fingerprint of all Pokémon's HP, plus the phase n
 
   `duo_ask = all` asks before every trainer battle, `off` never asks, and a list of trainer IDs asks only for those.
 - **What your partner looks like:** the player-character trainer, `HERO_01` = 487. Set `partner_trainer = 490` for `HEROINE_01`, or any trainer ID you like.
-- **Quick chat with a controller:** hold **ZL** and press a D-pad direction:
-  - Up: "Duo? Meet me at the Gym!"
-  - Right: "On my way!"
-  - Left: "Wait for me!"
-  - Down: "GG!"
 
 ## Duo opponents: two of the leader's own teams
 
