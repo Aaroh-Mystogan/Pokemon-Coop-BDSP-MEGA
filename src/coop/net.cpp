@@ -935,6 +935,12 @@ void PlayerName(uint16_t pid, char* out, size_t cap) {
     nn::os::UnlockMutex(&gRemoteMutex);
 }
 
+void SendWatchJoin(uint16_t battlerPid) {
+    Writer w;
+    w.put<uint16_t>(battlerPid);
+    sendPacket(w, WatchJoin);
+}
+
 void SendWatchFrame(const uint8_t* data, size_t len) {
     Writer w;
     if (!w.bytes(data, len)) return;
