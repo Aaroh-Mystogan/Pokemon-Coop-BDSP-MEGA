@@ -245,6 +245,86 @@ void startBattle(void* generator, void* main, void* pokecon) {
     Log("[watch] battle started against %s%s", gB.foe, gB.watchable ? " (watchable)" : "");
 }
 
+// ---- streaming the battle itself, for watchers whose game replays it
+//
+// The game records every battle the way battle videos work: client 0 keeps
+// the record of everyone's choices (BTL_CLIENT.m_recData), and with the
+// battle's random seed (BATTLE_SETUP_PARAM.recRandSeed) and both parties the
+// battle can be played again exactly (recordDataMode = PLAY). We send:
+//   kind 3  start: seed u64, rule u8, enemy0 i32, enemy1 i32, arenaIndex i32,
+//           weather u8, fieldWeather u8, ground u8, isIndoor u8
+//   kind 5  your party, kind 6 the opponent's party (team.cpp's party copy)
+//   kind 4  record bytes: offset u32, bytes (in order, as they're written)
+
+void sendKind(uint8_t kind, const uint8_t* body, size_t len) {
+    static uint8_t buf[4000];
+    if (len + 2 > sizeof(buf)) {
+        Log("[watch] frame kind %d too big (%d bytes), not sent", kind, static_cast<int>(len));
+        return;
+    }
+    buf[0] = kVersion;
+    buf[1] = kind;
+    memcpy(buf + 2, body, len);
+    SendWatchFrame(buf, len + 2);
+}
+
+void sendFullStart(void* main) {
+    auto* sp = static_cast<BATTLE_SETUP_PARAM::Object*>(field<void*>(main, kMainSetupParam));
+    if (sp == nullptr) return;
+    uint8_t b[64];
+    size_t o = 0;
+    uint64_t seed = field<uint64_t>(sp, kSetupRandSeed);
+    memcpy(b + o, &seed, 8);
+    o += 8;
+    b[o++] = static_cast<uint8_t>(field<int32_t>(main, kMainRule));
+    for (uint32_t client : {1u, 3u}) {
+        void* tr = arrayItem(sp->fields.tr_data, client);
+        int32_t id = tr ? gameFn<int32_t (*)(void*, const void*)>(kTrainerID)(tr, nullptr) : 0;
+        memcpy(b + o, &id, 4);
+        o += 4;
+    }
+    void* fs = field<void*>(sp, kSetupFieldSit);
+    void* bg = field<void*>(fs, 0x10);  // BTL_FIELD_SITUATION.bgComponent
+    int32_t arena = field<int32_t>(bg, 0x10);  // BgComponentData.arenaIndex
+    memcpy(b + o, &arena, 4);
+    o += 4;
+    b[o++] = field<uint8_t>(fs, 0x18);  // weather
+    b[o++] = field<uint8_t>(fs, 0x19);  // fieldWeather
+    b[o++] = field<uint8_t>(fs, 0x1a);  // ground
+    b[o++] = field<uint8_t>(bg, 0x24);  // isIndoor
+    sendKind(3, b, o);
+
+    static uint8_t party[3800];
+    for (uint32_t i = 0; i < 2; i++) {
+        size_t n = SerializeParty(arrayItem(field<void*>(sp, kSetupParty), i), party, sizeof(party));
+        if (n == 0) {
+            Log("[watch] couldn't copy party %d for watchers", i);
+            continue;
+        }
+        sendKind(i == 0 ? 5 : 6, party, n);
+    }
+    Log("[watch] streaming this battle: seed %016llx, rule %d, arena %d", static_cast<unsigned long long>(seed),
+        b[8], arena);
+}
+
+void sendRecord(void* main) {
+    void* client0 = arrayItem(field<void*>(main, kMainClients), 0);
+    void* rec = field<void*>(client0, kClientRecData);
+    if (rec == nullptr) return;
+    uint32_t have = field<uint16_t>(rec, kRecWritePtr);
+    const uint8_t* data = field<const uint8_t*>(rec, kRecBuf);
+    if (data == nullptr || have <= gB.recSent) return;
+    static uint8_t body[3600];
+    while (gB.recSent < have) {
+        uint32_t chunk = have - gB.recSent;
+        if (chunk > sizeof(body) - 4) chunk = sizeof(body) - 4;
+        memcpy(body, &gB.recSent, 4);
+        memcpy(body + 4, data + gB.recSent, chunk);
+        sendKind(4, body, chunk + 4);
+        gB.recSent += chunk;
+    }
+}
+
 // What changed since the last phase: send-ins, HP, faints.
 void diffState(void* pokecon, int front) {
     for (uint32_t c = 0; c < kClients; c++) {
