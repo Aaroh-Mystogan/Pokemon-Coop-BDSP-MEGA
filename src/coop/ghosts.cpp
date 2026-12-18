@@ -421,14 +421,36 @@ void ensurePlateMutex() {
     }
 }
 
-// World point -> 0..1 screen position from the top-left. False when it's
-// behind the camera or off screen.
-bool project(void* cam, float w, float h, float x, float y, float z, float& sx, float& sy) {
+// World point -> 0..1 screen position from the top-left. `behind` is true
+// when it's behind the camera (then the position is mirrored).
+void projectRaw(void* cam, float w, float h, float x, float y, float z, float& sx, float& sy, bool& behind) {
     V3 p = gameFn<V3 (*)(void*, V3, const void*)>(kWorldToScreenPoint)(cam, V3{x, y, z}, nullptr);
-    if (p.z <= 0.1f) return false;
+    behind = p.z <= 0.1f;
     sx = p.x / w;
     sy = 1.0f - p.y / h;  // Unity's screen origin is the bottom-left
-    return sx > -0.1f && sx < 1.1f && sy > -0.1f && sy < 1.1f;
+}
+
+// False when it's behind the camera or off screen.
+bool project(void* cam, float w, float h, float x, float y, float z, float& sx, float& sy) {
+    bool behind;
+    projectRaw(cam, w, h, x, y, z, sx, sy, behind);
+    return !behind && sx > -0.1f && sx < 1.1f && sy > -0.1f && sy < 1.1f;
+}
+
+// A friend you can't see: put an arrow on the screen's edge pointing at them.
+void edgeArrow(float sx, float sy, bool behind, Nameplate& pl) {
+    float dx = sx - 0.5f, dy = sy - 0.5f;
+    if (behind) dx = -dx, dy = -dy;  // behind you: the projection is mirrored
+    if (std::fabs(dx) < 1e-3f && std::fabs(dy) < 1e-3f) dy = 0.5f;  // straight behind: point down
+    // Scale the direction until it touches a box a little inside the screen.
+    float tx = std::fabs(dx) > 1e-4f ? 0.44f / std::fabs(dx) : 1e9f;
+    float ty = std::fabs(dy) > 1e-4f ? 0.40f / std::fabs(dy) : 1e9f;
+    float t = tx < ty ? tx : ty;
+    pl.x = 0.5f + dx * t;
+    pl.y = 0.5f + dy * t;
+    pl.dx = dx;
+    pl.dy = dy;
+    pl.edge = true;
 }
 }  // namespace
 
@@ -445,6 +467,9 @@ void UpdateNameplates(float myX, float myY, float myZ) {
         if (project(cam, w, h, myX, myY + kHeadHeight, myZ, me.x, me.y)) {
             me.name[0] = 0;
             me.self = true;
+            me.edge = false;
+            me.dx = me.dy = 0;
+            me.meters = 0;
             n++;
         }
 
@@ -457,7 +482,19 @@ void UpdateNameplates(float myX, float myY, float myZ) {
                 if (remote[i].id == g.id && remote[i].name[0]) name = remote[i].name;
             }
             Nameplate& pl = plates[n];
-            if (!project(cam, w, h, g.x, g.y + kHeadHeight, g.z, pl.x, pl.y)) continue;
+            float sx, sy;
+            bool behind;
+            projectRaw(cam, w, h, g.x, g.y + kHeadHeight, g.z, sx, sy, behind);
+            bool onScreen = !behind && sx > 0.02f && sx < 0.98f && sy > 0.04f && sy < 0.98f;
+            if (onScreen) {
+                pl.x = sx, pl.y = sy;
+                pl.edge = false;
+                pl.dx = pl.dy = 0;
+            } else {
+                edgeArrow(sx, sy, behind, pl);
+            }
+            float ddx = g.x - myX, ddz = g.z - myZ;
+            pl.meters = static_cast<int32_t>(std::sqrt(ddx * ddx + ddz * ddz) + 0.5f);
             strncpy(pl.name, name, sizeof(pl.name) - 1);
             pl.name[sizeof(pl.name) - 1] = 0;
             pl.self = false;

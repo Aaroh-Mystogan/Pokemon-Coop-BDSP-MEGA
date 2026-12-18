@@ -91,6 +91,19 @@ The co-op module draws its own overlay on top of the game (`src/coop/overlay.cpp
 - Typing needs Ryujinx's keyboard passthrough: *Options → Settings → Input → Enable direct keyboard access (HID) support*.
 - While you type, the game doesn't see your controller, so keys mapped to buttons don't move you.
 
+**Where is everyone:** press **Tab** (or open chat) to show a panel at the top right with each player's town or route. A green "(here)" means they're on your map; "in the co-op app" means their game isn't running yet. Names come from the same text the game shows when you enter an area (`src/coop/where.cpp`): `GameManager.mapInfo.ZoneData[zone].PokePlaceName` looked up in `dp_fld_areaname`.
+
+**Friends off screen:** a friend on your map who's off screen gets an arrow at the edge of the screen pointing at them, with their name and distance in metres.
+
+**Room news:** these go to everyone's chat as a gold line (`src/coop/news.cpp`):
+- earning a badge
+- entering the Hall of Fame for the first time
+- catching a legendary or a shiny, or hatching a shiny
+
+Things you already had when you joined aren't announced. A catch only counts when the game's "Pokémon caught" record goes up, so taking a Pokémon out of a box doesn't trigger it. Catches that go straight to a box (full party) aren't announced.
+
+**Reconnecting:** if the connection drops, the game rejoins by itself, after 1 s and then every 5 s, also during menus and battles, and says "Reconnected" in chat. The server answers a ping every 2 s, so 8 s of silence also counts as a drop (Wi-Fi blip, Tailscale reconnect). After 30 s chat says it's still trying. A wrong password or a full room retries only every 30 s. A Duo battle in progress can't continue across a reconnect.
+
 **Solo / Duo (in the game):** when a trainer battle is about to start and someone else is in your room, the battle script pauses and a box appears. This is the script engine's `RunEvCmd` hook on `_TRAINER_BTL_SET`, in `src/coop/duo.cpp`.
 - **Solo**: the battle runs normally.
 - **Duo**:

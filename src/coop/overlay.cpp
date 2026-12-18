@@ -7,6 +7,7 @@
 //           access" so the game can see your keyboard), Enter sends, Esc
 //           closes, Backspace deletes. New messages show for 12 seconds at
 //           the bottom left; all recent ones show while typing.
+//   Tab:    show/hide "Where is everyone" (also shown while chat is open).
 //   Prompt: Left/Right (D-pad, stick or arrow keys) to choose, A or Enter to
 //           confirm, B or Esc for Solo / cancel. Keys 1 and 2 pick directly.
 //
@@ -293,8 +294,11 @@ int gTypedLen = 0;
 int gSel = 0;           // highlighted prompt option
 int gLastPromptKind = 0;
 
+bool gWhereShown = false;  // Tab: pin the "where is everyone" panel
+
 void handleChatInput() {
     using K = nn::hid::KeyboardKey;
+    if (keyPressed(K::Tab)) gWhereShown = !gWhereShown;
     if (!gChatOpen) {
         if (keyPressed(K::T) || keyPressed(K::Return) || keyPressed(K::Slash)) {
             gChatOpen = true;
@@ -386,7 +390,10 @@ void drawChat(ImDrawList* dl) {
         shown++;
         float y = bottom - shown * kLineH;
         bool isDuo = !strncmp(strchr(lines[i].text, '>') ? strchr(lines[i].text, '>') + 2 : lines[i].text, "[DUO]", 5);
-        ImU32 col = isDuo ? rgba(255, 214, 90, alpha) : (lines[i].text[0] == '<' ? rgba(255, 255, 255, alpha) : rgba(150, 220, 255, alpha));
+        bool isNews = !strncmp(lines[i].text, "* ", 2);
+        ImU32 col = isNews  ? rgba(255, 190, 60, alpha)
+                    : isDuo ? rgba(255, 214, 90, alpha)
+                            : (lines[i].text[0] == '<' ? rgba(255, 255, 255, alpha) : rgba(150, 220, 255, alpha));
         drawShadowText(dl, kChatSize, ImVec2(left, y), col, lines[i].text, alpha);
     }
     if (gChatOpen) {
@@ -426,8 +433,66 @@ void drawPrompt(ImDrawList* dl, const PromptView& p) {
     }
 }
 
-// Your marker (a bobbing yellow arrow over your head) and friends' names over
-// theirs. Spots come from the field's camera (ghosts.cpp).
+// "Where is everyone": top right, while chat is open or after Tab.
+void drawWhere(ImDrawList* dl) {
+    if (!gWhereShown && !gChatOpen) return;
+    static WhereEntry list[kMaxRoster];
+    int n = GetWhere(list, kMaxRoster);
+    if (n == 0) return;
+    ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float title = 18.0f, size = 18.0f, lineH = 24.0f, w = 470.0f;
+    float x = screen.x - w - 18, y = 18;
+    float h = 34 + n * lineH;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), rgba(0, 0, 0, 0.5f), 8.0f);
+    drawShadowText(dl, title, ImVec2(x + 12, y + 8), rgba(255, 214, 90, 1), gWhereShown ? "Where is everyone  (Tab: hide)" : "Where is everyone  (Tab: keep open)", 1);
+    for (int i = 0; i < n; i++) {
+        const WhereEntry& e = list[i];
+        float ly = y + 34 + i * lineH;
+        char line[96];
+        snprintf(line, sizeof(line), "%s%s", e.name, e.self ? " (you)" : "");
+        ImU32 nameCol = e.self ? rgba(255, 214, 90, 1) : rgba(150, 220, 255, 1);
+        drawShadowText(dl, size, ImVec2(x + 12, ly), nameCol, line, 1);
+        float nameW = ImGui::GetFont()->CalcTextSizeA(size, 1000, 0, line).x;
+        float px = x + 12 + (nameW + 14 > 140 ? nameW + 14 : 140);
+        ImU32 placeCol = !e.inGame ? rgba(170, 170, 170, 1) : (e.sameMap ? rgba(140, 240, 140, 1) : rgba(235, 235, 235, 1));
+        snprintf(line, sizeof(line), "%s%s", e.place, e.sameMap ? "  (here)" : "");
+        drawShadowText(dl, size, ImVec2(px, ly), placeCol, line, 1);
+    }
+}
+
+// A friend on your map who's off screen: an arrow on the edge pointing at
+// them, with their name and distance next to it (kept on screen).
+void drawEdgeArrow(ImDrawList* dl, const Nameplate& pl, float x, float y, ImVec2 screen) {
+    float vx = pl.dx * screen.x, vy = pl.dy * screen.y;
+    float len = sqrtf(vx * vx + vy * vy);
+    if (len < 1e-3f) return;
+    vx /= len, vy /= len;
+    float px = -vy, py = vx;  // perpendicular
+    ImVec2 tip(x + vx * 14, y + vy * 14);
+    ImVec2 l(x - vx * 10 + px * 11, y - vy * 10 + py * 11), r(x - vx * 10 - px * 11, y - vy * 10 - py * 11);
+    dl->AddTriangleFilled(ImVec2(tip.x + 1.5f, tip.y + 1.5f), ImVec2(l.x + 1.5f, l.y + 1.5f), ImVec2(r.x + 1.5f, r.y + 1.5f),
+                          rgba(0, 0, 0, 0.5f));
+    dl->AddTriangleFilled(tip, l, r, rgba(150, 220, 255, 1));
+    dl->AddTriangle(tip, l, r, rgba(20, 60, 90, 1), 2.0f);
+
+    char label[48];
+    snprintf(label, sizeof(label), "%s %dm", pl.name, static_cast<int>(pl.meters));
+    const float size = 18.0f;
+    ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(size, 1000, 0, label);
+    // Put the label on the inside of the arrow, clamped to the screen.
+    float cx = x - vx * (28 + ts.x / 2), cy = y - vy * (24 + ts.y / 2);
+    float lx = cx - ts.x / 2, ly = cy - ts.y / 2;
+    if (lx < 6) lx = 6;
+    if (ly < 6) ly = 6;
+    if (lx + ts.x > screen.x - 6) lx = screen.x - 6 - ts.x;
+    if (ly + ts.y > screen.y - 6) ly = screen.y - 6 - ts.y;
+    dl->AddRectFilled(ImVec2(lx - 6, ly - 2), ImVec2(lx + ts.x + 6, ly + ts.y + 2), rgba(0, 0, 0, 0.45f), 7.0f);
+    drawShadowText(dl, size, ImVec2(lx, ly), rgba(150, 220, 255, 1), label, 1);
+}
+
+// Your marker (a bobbing yellow arrow over your head), friends' names over
+// theirs, and edge arrows for friends off screen. Spots come from the
+// field's camera (ghosts.cpp).
 void drawNameplates(ImDrawList* dl) {
     static Nameplate plates[kMaxNameplates];
     int n = GetNameplates(plates, kMaxNameplates);
@@ -443,6 +508,10 @@ void drawNameplates(ImDrawList* dl) {
                                   ImVec2(c.x + 1.5f, c.y + 1.5f), rgba(0, 0, 0, 0.5f));
             dl->AddTriangleFilled(a, b, c, rgba(255, 214, 90, 1));
             dl->AddTriangle(a, b, c, rgba(120, 80, 0, 1), 2.0f);
+            continue;
+        }
+        if (plates[i].edge) {
+            drawEdgeArrow(dl, plates[i], x, y, screen);
             continue;
         }
         const float size = 20.0f;
@@ -468,6 +537,7 @@ void frame() {
     ImGui::NewFrame();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     drawNameplates(dl);
+    drawWhere(dl);
     drawChat(dl);
     drawPrompt(dl, p);
     ImGui::Render();

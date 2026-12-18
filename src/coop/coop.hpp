@@ -89,14 +89,18 @@ int GetRemotePlayers(RemotePlayer* out, int max);
 void UpdateGhosts(int32_t myZone, float deltaTime);
 void ClearGhosts();
 
-// Screen spots for the overlay: a marker over your own head and a name over
-// each friend's. Worked out on the main thread (UpdateNameplates, after
+// Screen spots for the overlay: a marker over your own head, a name over
+// each friend's, and an arrow at the screen's edge for friends on your map
+// who are off screen. Worked out on the main thread (UpdateNameplates, after
 // UpdateGhosts) and drawn by the overlay (GetNameplates). Positions are 0..1
 // across the screen, from the top-left.
 struct Nameplate {
     char name[25];
     float x, y;
     bool self;
+    bool edge;       // off screen: (x, y) is on the screen's edge, pointing along (dx, dy)
+    float dx, dy;    // direction to them from the screen's centre (0..1 units)
+    int32_t meters;  // how far they are from you
 };
 constexpr int kMaxNameplates = kMaxRemote + 1;
 void UpdateNameplates(float myX, float myY, float myZ);
