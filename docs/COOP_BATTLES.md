@@ -110,6 +110,15 @@ Things you already had when you joined aren't announced. A catch only counts whe
 
 Press **B** again to switch to another battle going on, or to stop watching. You keep playing while you watch.
 
+**Watching in your own game (full battle):** pressing **B** first tries to play the friend's battle in your game: the real battle scene, their Pokémon and the opponent's, every move as it happened, live. If you join mid-battle, the turns so far play without move animations until you've caught up. Afterwards you're back where you were. It's in `src/coop/spectate.cpp`, using the battle-video replay the game already has:
+- The battler's game sends the battle's random seed (`BATTLE_SETUP_PARAM.recRandSeed`), the trainer, rule, arena and weather, both parties (the same byte copy the duo uses), and the battle record as it grows (`BTL_CLIENT.m_recData`): watch frames 3, 5, 6 and 4.
+- The server keeps those per battle, so a late watcher (`WATCH_JOIN` 0x44) gets them from the start.
+- Your game sets up the same trainer battle (`EncountTools.SetupBattleTrainer`), puts in fresh copies of both parties (your own party is never touched), switches it to replay mode (`recordDataMode = PLAY`, `recBuffer`, `recRandSeed`, `bNoGainBattle`), and starts it (`FieldManager.EncountStart`).
+- The replay clients (`BTL_CLIENT.SubProc_REC_SelectAction` / `SelectPokemon`) wait when they've caught up with the live battle.
+- Afterwards `EncountTools.OnPostBattle` is skipped, so nothing from the watched battle is applied to your game.
+
+Duo battles show the live card only, for now. If the replay can't start, you get the card.
+
 How it works (`src/coop/watch.cpp`): the battler's game reads the battle once per phase, from the same `ServerCommandGenerator` hooks as the duo sync (after the duo's choices are in), and sends a small frame (`WATCH_FRAME` 0x43). The server passes it on to the rest of the room. Move names come from `BattleStr.GetWazaName`, Pokémon names from `PersonalSystem.GetMonsName`, the opponent's name from the battle's trainer data. The end of the battle is read from `MainModule.m_isFinalizeStarted`, and the result from `BATTLE_SETUP_PARAM.result`.
 
 The host needs the latest app (its server passes the frames on); an older server just ignores them.
