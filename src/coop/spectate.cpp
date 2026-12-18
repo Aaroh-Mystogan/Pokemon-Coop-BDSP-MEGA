@@ -239,6 +239,39 @@ HOOK_DEFINE_TRAMPOLINE(RecSelectPokemon) {
     }
 };
 
+// After a watched battle, don't apply it to your game.
+HOOK_DEFINE_TRAMPOLINE(OnPostBattle) {
+    static void Callback(void* bsp, void* party, int32_t* outEvolve, void** outDispError, const void* mi) {
+        if (gState == State::Watching && bsp == gParam) {
+            if (outEvolve) *outEvolve = 0;
+            if (outDispError) *outDispError = nullptr;
+            Log("[spectate] watched battle over, nothing applied to your game");
+            finish("Finished watching.");
+            return;
+        }
+        Orig(bsp, party, outEvolve, outDispError, mi);
+    }
+};
 }  // namespace
+
+bool IsSpectating() { return gState == State::Watching; }
+
+bool SpectateRequest() {
+    if (gState != State::Idle) return false;
+    char name[25];
+    uint16_t pid = NewestLiveBattler(name, sizeof(name));
+    if (pid == 0) return false;
+    reset();
+    snprintf(gName, sizeof(gName), "%s", name);
+    gPid = pid;
+    gRequestedAt = NowMs();
+    gState = State::Requested;
+    SendWatchJoin(pid);
+    char note[96];
+    snprintf(note, sizeof(note), "Joining %s's battle...", gName);
+    ChatPush("", note);
+    return true;
+}
+
 
 }  // namespace coop
