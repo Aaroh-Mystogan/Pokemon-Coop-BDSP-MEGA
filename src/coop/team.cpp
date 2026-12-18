@@ -238,6 +238,7 @@ void TeamTick() {
 
 bool TagBattleOverride(int32_t enemyID0, int32_t* rule, int32_t* enemyID1, int32_t* partnerID) {
     gTagPending = false;
+    if (IsSpectating()) return false;  // setting up a battle to watch, not to play
     const Settings& s = GetSettings();
     if (!s.tagBattles || rule == nullptr || enemyID1 == nullptr || partnerID == nullptr) return false;
     uint16_t lobby = 0;
