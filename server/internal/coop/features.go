@@ -649,10 +649,6 @@ func (s *Server) onWatchFrame(c *client, p []byte) {
 	if len(p) == 0 || len(p) > protocol.MaxWatchBytes {
 		return
 	}
-	out := (&protocol.WatchFrame{PlayerID: c.pid, Data: p}).Marshal()
-	for _, peer := range c.room.players {
-		if peer != c {
-			s.send(peer, protocol.MsgWatchFrame, out)
 	if len(p) >= 2 {
 		switch p[1] {
 		case protocol.WatchKindStart:
@@ -664,23 +660,14 @@ func (s *Server) onWatchFrame(c *client, p []byte) {
 			}
 		}
 	}
+	out := (&protocol.WatchFrame{PlayerID: c.pid, Data: p}).Marshal()
+	for _, peer := range c.room.players {
+		if peer != c {
+			s.send(peer, protocol.MsgWatchFrame, out)
 		}
 	}
 }
 
-func (s *Server) onChat(c *client, p []byte, now time.Time) {
-	var m protocol.ChatSend
-	m.Unmarshal(p)
-	text := strings.TrimSpace(m.Text)
-	if text == "" {
-		return
-	}
-	out := (&protocol.ChatMessage{PlayerID: c.pid, Name: c.app.Name, Text: text}).Marshal()
-	for _, peer := range c.room.players {
-		s.send(peer, protocol.MsgChat, out)
-	}
-	s.vlogf("room %s chat <%s> %s", c.room.code, c.app.Name, text)
-}
 func (s *Server) keepWatch(c *client, p []byte) {
 	if c.watchLen+len(p) > protocol.MaxWatchKeep {
 		return
@@ -701,3 +688,16 @@ func (s *Server) onWatchJoin(c *client, battler uint16) {
 	s.vlogf("room %s: %s started watching %s's battle (%d frames)", c.room.code, c.app.Name, b.app.Name, len(b.watch))
 }
 
+func (s *Server) onChat(c *client, p []byte, now time.Time) {
+	var m protocol.ChatSend
+	m.Unmarshal(p)
+	text := strings.TrimSpace(m.Text)
+	if text == "" {
+		return
+	}
+	out := (&protocol.ChatMessage{PlayerID: c.pid, Name: c.app.Name, Text: text}).Marshal()
+	for _, peer := range c.room.players {
+		s.send(peer, protocol.MsgChat, out)
+	}
+	s.vlogf("room %s chat <%s> %s", c.room.code, c.app.Name, text)
+}
