@@ -146,6 +146,60 @@ void finish(const char* note) {
     if (note) ChatPush("", note);
 }
 
+// Sets up and starts the replay. Main thread, in the field.
+void launch() {
+    Log("[spectate] starting %s's battle: trainer %d/%d, rule %d, arena %d, %u record bytes", gName, gStart.enemy0,
+        gStart.enemy1, gStart.rule, gStart.arena, static_cast<unsigned>(gRecLen));
+    void* param = gameFn<void* (*)(const void*)>(kGetBattleSetupParam)(nullptr);
+    if (param == nullptr) return finish("Couldn't start watching (no battle setup).");
+    gParam = param;
+    gState = State::Watching;  // from here IsSpectating(): our own battle hooks stay out
+    gSawReplay = false;
+    gFieldFramesAfter = 0;
+
+    // The same trainer battle, set up as the game's script would. (Our duo
+    // hooks see IsSpectating() and stay out of it.)
+    il2cpp_runtime_class_init(classAt(kEncountToolsTypeInfo));
+    using SetupFn = void (*)(void*, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, const void*);
+    gameFn<SetupFn>(kSetupBattleTrainer)(param, gStart.arena, 0, 0, gStart.rule, gStart.enemy0, gStart.enemy1, 0, nullptr);
+
+    // The battler's party and the opponent's, as fresh objects so your own
+    // party is never touched.
+    void* parties = at<void*>(param, kSpParty);
+    void* mine = newParty(gParty, gPartyLen);
+    void* foe = newParty(gFoe, gFoeLen);
+    if (mine == nullptr || foe == nullptr || !setArrayItem(parties, 0, mine) || !setArrayItem(parties, 1, foe))
+        return finish("Couldn't start watching (the parties didn't load).");
+
+    // Arena and weather as in their battle.
+    void* fs = at<void*>(param, kSpFieldSit);
+    if (fs != nullptr) {
+        void* bg = at<void*>(fs, 0x10);  // bgComponent
+        if (bg != nullptr) {
+            at<int32_t>(bg, 0x10) = gStart.arena;  // arenaIndex
+            at<bool>(bg, 0x24) = gStart.indoor;    // isIndoor
+        }
+        at<uint8_t>(fs, 0x18) = gStart.weather;
+        at<uint8_t>(fs, 0x19) = gStart.fieldWeather;
+        at<uint8_t>(fs, 0x1a) = gStart.ground;
+    }
+
+    // Replay mode: their seed and record; nothing gained.
+    at<uint8_t>(param, kSpRecordMode) = 1;
+    at<void*>(param, kSpRecBuffer) = gRec;
+    at<uint32_t>(param, kSpRecSize) = gRecLen;
+    at<uint64_t>(param, kSpRecSeed) = gStart.seed;
+    at<bool>(param, kSpNoGain) = true;
+
+    void* fm = gameFn<void* (*)(const void*)>(kFieldManagerInstance)(nullptr);
+    if (fm == nullptr) return finish("Couldn't start watching (not in the field).");
+    char note[96];
+    snprintf(note, sizeof(note), "Watching %s's battle against the same trainer...", gName);
+    ChatPush("", note);
+    gameFn<void (*)(void*, int32_t, int32_t, int32_t, const void*)>(kEncountStart)(fm, kEncountFadeTrainer, gStart.enemy0,
+                                                                                  gStart.enemy1, nullptr);
+}
+
 }  // namespace
 
 }  // namespace coop
