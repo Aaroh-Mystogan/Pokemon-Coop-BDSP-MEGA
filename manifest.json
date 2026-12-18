@@ -1,0 +1,29 @@
+{
+  "files": {
+    "PokemonCoop-Mac-AppleSilicon.zip": {
+      "branch": "main",
+      "built": "2026-12-17 02:53 UTC",
+      "commit": "0062cc2ca27de3fcb5409901c38885ac6130589f"
+    },
+    "PokemonCoop-Mac-Intel.zip": {
+      "branch": "main",
+      "built": "2026-12-17 02:53 UTC",
+      "commit": "0062cc2ca27de3fcb5409901c38885ac6130589f"
+    },
+    "PokemonCoop-Windows.zip": {
+      "branch": "main",
+      "built": "2026-12-17 02:53 UTC",
+      "commit": "0062cc2ca27de3fcb5409901c38885ac6130589f"
+    },
+    "subsdk2": {
+      "branch": "main",
+      "built": "2026-12-18 20:12 UTC",
+      "commit": "d7f6fbf8b74a8a2c13f81b7355bed6302c7459e9"
+    },
+    "subsdk3": {
+      "branch": "main",
+      "built": "2026-12-17 02:52 UTC",
+      "commit": "0062cc2ca27de3fcb5409901c38885ac6130589f"
+    }
+  }
+}
