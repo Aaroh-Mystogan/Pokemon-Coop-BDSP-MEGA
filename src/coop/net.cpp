@@ -974,6 +974,8 @@ void StartNetwork() {
     Trace("[coop] solo/duo hook installed");
     InstallSyncHooks();
     Trace("[coop] battle sync hooks installed");
+    InstallSpectateHooks();
+    Trace("[coop] battle watching hooks installed");
     nn::os::InitializeMutex(&gSendMutex, false, 0);
     nn::os::InitializeMutex(&gRemoteMutex, false, 0);
     // nn::os priorities run 0 (highest) to 31 (lowest); the game's threads use
