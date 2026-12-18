@@ -211,6 +211,10 @@ void SendWatchFrame(const uint8_t* data, size_t len);
 void PlayerName(uint16_t pid, char* out, size_t cap);  // from the room roster, or "A player"
 bool SyncActive();  // a live duo battle is being synced (sync.cpp)
 
+// Party copies (team.cpp): the game's own Pokémon bytes.
+size_t SerializeParty(void* pokeParty, uint8_t* out, size_t cap);
+int FillParty(void* pokeParty, const uint8_t* data, size_t len);
+
 uint16_t MyPlayerId();
 uint64_t BattleSeed();  // from BATTLE_START for your lobby
 void SendBattleAction(uint16_t lobby, uint16_t turn, const uint8_t* data, size_t len);
