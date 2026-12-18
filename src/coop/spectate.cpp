@@ -273,5 +273,57 @@ bool SpectateRequest() {
     return true;
 }
 
+void SpectateReceive(uint16_t pid, uint8_t kind, const uint8_t* b, size_t len) {
+    if (gState == State::Idle || pid != gPid) return;
+    switch (kind) {
+        case 3: {  // start
+            if (len < 27) return;
+            size_t o = 0;
+            memcpy(&gStart.seed, b, 8);
+            o = 8;
+            gStart.rule = b[o++];
+            memcpy(&gStart.enemy0, b + o, 4);
+            memcpy(&gStart.enemy1, b + o + 4, 4);
+            memcpy(&gStart.arena, b + o + 8, 4);
+            o += 12;
+            gStart.weather = b[o++];
+            gStart.fieldWeather = b[o++];
+            gStart.ground = b[o++];
+            gStart.indoor = b[o++];
+            if (gState == State::Requested) gRecLen = 0;
+            gHaveStart = true;
+            break;
+        }
+        case 5:
+        case 6: {
+            uint8_t* dst = kind == 5 ? gParty : gFoe;
+            size_t n = len < sizeof(gParty) ? len : sizeof(gParty);
+            memcpy(dst, b, n);
+            (kind == 5 ? gPartyLen : gFoeLen) = n;
+            (kind == 5 ? gHaveParty : gHaveFoe) = true;
+            break;
+        }
+        case 4: {  // record bytes, in order
+            if (len < 4) return;
+            uint32_t off;
+            memcpy(&off, b, 4);
+            uint32_t n = static_cast<uint32_t>(len - 4);
+            uint32_t have = gRecLen;
+            if (off != have) {
+                if (off > have) Log("[spectate] record gap: have %u, got bytes from %u", have, off);
+                return;  // a repeat (or a gap we can't fill)
+            }
+            if (have + n > sizeof(gRec)) return;
+            memcpy(gRec + have, b + 4, n);
+            __atomic_store_n(&gRecLen, have + n, __ATOMIC_RELEASE);
+            break;
+        }
+    }
+}
+
+void SpectateBattleOver(uint16_t pid) {
+    if (gState != State::Idle && pid == gPid) gOver = true;
+}
+
 
 }  // namespace coop
