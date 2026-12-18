@@ -555,6 +555,7 @@ void WatchFieldTick() {
     if (gB.overFrames == 0) {
         bool finished = field<bool>(gB.main, kMainFinalizeStarted) || field<bool>(gB.main, kMainFinalized);
         if (!finished) return;
+        if (gB.full && IsConnected()) sendRecord(gB.main);  // the last turn's record
     }
     if (++gB.overFrames < 30) return;
     auto* sp = static_cast<BATTLE_SETUP_PARAM::Object*>(gB.setupParam);
