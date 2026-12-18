@@ -639,7 +639,8 @@ func (s *Server) featureTick(now time.Time) {
 
 // ---------------------------------------------------------------- room chat
 
-// onWatchFrame passes a battle frame on to everyone else in the room.
+// onWatchFrame passes a battle frame on to everyone else in the room, and
+// keeps the frames that make up the battle itself for late watchers.
 func (s *Server) onWatchFrame(c *client, p []byte) {
 	if len(p) == 0 || len(p) > protocol.MaxWatchBytes {
 		return
