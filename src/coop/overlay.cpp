@@ -301,9 +301,13 @@ void handleChatInput() {
     using K = nn::hid::KeyboardKey;
     if (keyPressed(K::Tab)) gWhereShown = !gWhereShown;
     if (!gChatOpen) {
-        if (keyPressed(K::B)) {  // watch the next battle going on in the room, or stop
-            const char* note = WatchCycle();
-            if (note) ChatPush("", note);
+        if (keyPressed(K::B) && !IsSpectating()) {
+            // Watch the newest boss battle in the room in your own game; if
+            // there's none to replay, the live card cycles/stops instead.
+            if (!SpectateRequest()) {
+                const char* note = WatchCycle();
+                if (note) ChatPush("", note);
+            }
         }
         if (keyPressed(K::T) || keyPressed(K::Return) || keyPressed(K::Slash)) {
             gChatOpen = true;
