@@ -8,7 +8,8 @@
 //           closes, Backspace deletes. New messages show for 12 seconds at
 //           the bottom left; all recent ones show while typing.
 //   Tab:    show/hide "Where is everyone" (also shown while chat is open).
-//   B:      watch the next battle going on in your room (live card), or stop.
+//   B:      watch the newest Gym/Elite Four/Champion battle in your room: your
+//           game plays it live (the card if it can't), B again for the card.
 //   Prompt: Left/Right (D-pad, stick or arrow keys) to choose, A or Enter to
 //           confirm, B or Esc for Solo / cancel. Keys 1 and 2 pick directly.
 //
