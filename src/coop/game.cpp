@@ -81,6 +81,7 @@ void OnUpdateHook(FieldPlayerEntity::Object* self, float deltaTime, const Method
     WhereTick(s.zone);
     NewsTick();
     WatchFieldTick();
+    SpectateTick();
 }
 }  // namespace
 
