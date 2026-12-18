@@ -215,6 +215,16 @@ bool SyncActive();  // a live duo battle is being synced (sync.cpp)
 size_t SerializeParty(void* pokeParty, uint8_t* out, size_t cap);
 int FillParty(void* pokeParty, const uint8_t* data, size_t len);
 
+// Full battle watching (spectate.cpp): your game replays a friend's battle
+// live, the way battle videos play, from their seed, parties and record.
+bool IsSpectating();       // a replayed battle is being set up or shown
+bool SpectateRequest();    // B: start watching the newest battle you can; false if none
+void SpectateTick();       // main thread, field hook: launches the battle when the data is in
+void SpectateReceive(uint16_t pid, uint8_t kind, const uint8_t* body, size_t len);  // net thread
+void SpectateBattleOver(uint16_t pid);  // net thread
+void InstallSpectateHooks();
+void SendWatchJoin(uint16_t battlerPid);
+uint16_t NewestLiveBattler(char* name, size_t cap);  // 0 if none
 uint16_t MyPlayerId();
 uint64_t BattleSeed();  // from BATTLE_START for your lobby
 void SendBattleAction(uint16_t lobby, uint16_t turn, const uint8_t* data, size_t len);
