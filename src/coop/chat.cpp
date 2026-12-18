@@ -37,7 +37,9 @@ void ChatPush(const char* name, const char* text) {
     if (!gInit) return;
     nn::os::LockMutex(&gChatMutex);
     ChatLine& l = gLines[gHead];
-    if (name && name[0])
+    if (name && name[0] && text && !strncmp(text, "[NEWS] ", 7))
+        snprintf(l.text, sizeof(l.text), "* %s %s", name, text + 7);  // room news: "* Aaroh caught Dialga!"
+    else if (name && name[0])
         snprintf(l.text, sizeof(l.text), "<%s> %s", name, text ? text : "");
     else
         snprintf(l.text, sizeof(l.text), "%s", text ? text : "");

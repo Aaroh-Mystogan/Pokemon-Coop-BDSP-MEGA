@@ -78,6 +78,8 @@ void OnUpdateHook(FieldPlayerEntity::Object* self, float deltaTime, const Method
     UpdateNameplates(s.x, s.y, s.z);
     LegendTick();
     BattleTick();
+    WhereTick(s.zone);
+    NewsTick();
 }
 }  // namespace
 
