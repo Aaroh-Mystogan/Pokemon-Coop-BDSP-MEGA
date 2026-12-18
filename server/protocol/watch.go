@@ -14,8 +14,8 @@ import "errors"
 // (src/coop/watch.cpp).
 const MsgWatchFrame MsgType = 0x43
 
-// MaxWatchBytes caps one frame.
-const MaxWatchBytes = 1500
+// MaxWatchBytes caps one frame (a whole party copy fits).
+const MaxWatchBytes = 4000
 
 type WatchFrame struct {
 	PlayerID uint16
