@@ -665,3 +665,23 @@ func (s *Server) onChat(c *client, p []byte, now time.Time) {
 	}
 	s.vlogf("room %s chat <%s> %s", c.room.code, c.app.Name, text)
 }
+func (s *Server) keepWatch(c *client, p []byte) {
+	if c.watchLen+len(p) > protocol.MaxWatchKeep {
+		return
+	}
+	c.watch = append(c.watch, append([]byte(nil), p...))
+	c.watchLen += len(p)
+}
+
+// onWatchJoin sends a late watcher what's been kept of a battle so far.
+func (s *Server) onWatchJoin(c *client, battler uint16) {
+	b := c.room.players[battler]
+	if b == nil || b == c {
+		return
+	}
+	for _, f := range b.watch {
+		s.send(c, protocol.MsgWatchFrame, (&protocol.WatchFrame{PlayerID: battler, Data: f}).Marshal())
+	}
+	s.vlogf("room %s: %s started watching %s's battle (%d frames)", c.room.code, c.app.Name, b.app.Name, len(b.watch))
+}
+
