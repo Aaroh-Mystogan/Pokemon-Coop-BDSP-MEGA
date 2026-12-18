@@ -531,6 +531,13 @@ void WatchPhase(void* generator, void* insObj, bool turnStart) {
     // A new battle: none going on, or a different battle (generator/module).
     if (!gB.active || gB.generator != generator || gB.main != main) startBattle(generator, main, pokecon);
     if (!gB.watchable) return;  // nothing to read or send for other battles
+    bool online = IsConnected() && OthersInRoom() > 0;
+    if (online && !gB.fullStarted) {
+        gB.fullStarted = true;
+        gB.full = !SyncActive();  // duo battles: the live card only, for now
+        if (gB.full) sendFullStart(main);
+    }
+    if (online && gB.full) sendRecord(main);
 
     int front = frontCount(pokecon, field<int32_t>(main, kMainRule));
     diffState(pokecon, front);
