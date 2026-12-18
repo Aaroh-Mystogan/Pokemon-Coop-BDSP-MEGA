@@ -119,6 +119,33 @@ void reset() {
     gFieldFramesAfter = 0;
 }
 
+void* newParty(const uint8_t* data, size_t len) {
+    void* party = il2cpp_object_new(classAt(kPokePartyTypeInfo));
+    if (party == nullptr) return nullptr;
+    gameFn<void (*)(void*, const void*)>(kPokePartyCtor)(party, nullptr);
+    if (FillParty(party, data, len) == 0) return nullptr;
+    return party;
+}
+
+bool setArrayItem(void* arr, uint32_t i, void* value) {
+    if (arr == nullptr || i >= at<uint64_t>(arr, kArrayLength)) return false;
+    reinterpret_cast<void**>(static_cast<uint8_t*>(arr) + kArrayItems)[i] = value;
+    return true;
+}
+
+void finish(const char* note) {
+    if (gParam != nullptr) {  // leave the game's battle setup as a normal one again
+        at<uint8_t>(gParam, kSpRecordMode) = 0;
+        at<void*>(gParam, kSpRecBuffer) = nullptr;
+        at<uint32_t>(gParam, kSpRecSize) = 0;
+        at<bool>(gParam, kSpNoGain) = false;
+    }
+    gParam = nullptr;
+    gState = State::Idle;
+    gPid = 0;
+    if (note) ChatPush("", note);
+}
+
 }  // namespace
 
 }  // namespace coop
