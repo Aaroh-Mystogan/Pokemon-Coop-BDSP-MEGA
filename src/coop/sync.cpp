@@ -271,6 +271,7 @@ void syncPhase(void* generator, SVCL_ACTION::Object* ins, Phase phase) {
     HOOK_DEFINE_TRAMPOLINE(Name) {                                                                  \
         static void Callback(void* self, void* result, SVCL_ACTION::Object* ins, const void* mi) { \
             syncPhase(self, ins, PhaseValue);                                                       \
+            WatchPhase(self, ins, PhaseValue == PhaseTurn); /* after the duo's choices are in */      \
             Orig(self, result, ins, mi);                                                            \
         }                                                                                           \
     };

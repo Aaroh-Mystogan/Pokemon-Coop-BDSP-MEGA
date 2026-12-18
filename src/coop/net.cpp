@@ -355,7 +355,24 @@ void handlePacket(uint8_t type, const uint8_t* p, size_t n) {
             memcpy(text, p + r.off, tl);
             text[tl] = 0;
             Log("[chat] %s: %s", id == 0 ? "server" : name, text);
+            if (!strncmp(text, "[WATCH] ", 8)) {
+                // "* Aaroh is battling Roark: press B to watch" (not shown to the battler)
+                if (id != gMyId) {
+                    char line[220];
+                    snprintf(line, sizeof(line), "[NEWS] %s: press B to watch", text + 8);
+                    ChatPush(name, line);
+                }
+                break;
+            }
             ChatPush(id == 0 ? "server" : name, text);
+            break;
+        }
+        case WatchFrame: {
+            uint16_t id = r.get<uint16_t>();
+            if (!r.ok || n <= r.off) break;
+            char name[25];
+            PlayerName(id, name, sizeof(name));
+            WatchReceive(id, name, p + r.off, n - r.off);
             break;
         }
         case RoomRoster: {
@@ -392,6 +409,7 @@ void handlePacket(uint8_t type, const uint8_t* p, size_t n) {
                     if (pid == gMyId || (pid > rosterPid[k] && rosterPid[k] != gMyId)) {
                         rosterPid[k] = pid;
                         roster[k].zone = zone;
+                        roster[k].pid = pid;
                     }
                 }
                 if (!strcmp(name, gSettings.name)) continue;  // you (game or app)
@@ -903,6 +921,24 @@ bool CheckLegendForBattle(uint16_t species, int32_t timeoutMs) {
     bool blocked = status == 1 || status == 2;   // owned by / being battled by someone else
     if (blocked) Log("Legendary #%d belongs to someone else in your room: no Poke Balls this battle", species);
     return blocked;
+}
+
+void PlayerName(uint16_t pid, char* out, size_t cap) {
+    snprintf(out, cap, "A player");
+    nn::os::LockMutex(&gRemoteMutex);
+    for (int i = 0; i < gRosterCount; i++) {
+        if (gRoster[i].pid == pid) snprintf(out, cap, "%s", gRoster[i].name);
+    }
+    for (const auto& rp : gRemote) {
+        if (rp.id == pid && rp.name[0]) snprintf(out, cap, "%s", rp.name);
+    }
+    nn::os::UnlockMutex(&gRemoteMutex);
+}
+
+void SendWatchFrame(const uint8_t* data, size_t len) {
+    Writer w;
+    if (!w.bytes(data, len)) return;
+    sendPacket(w, WatchFrame);
 }
 
 int GetRoster(RosterEntry* out, int max) {

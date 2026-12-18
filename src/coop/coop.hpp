@@ -158,6 +158,7 @@ struct RosterEntry {
     char name[25];
     int32_t zone;
     bool self;
+    uint16_t pid;  // their game's player ID (or the app's, if that's all there is)
 };
 constexpr int kMaxRoster = 8;
 int GetRoster(RosterEntry* out, int max);
@@ -180,6 +181,34 @@ void StringToAscii(void* systemString, char* out, size_t cap);
 // Room news (news.cpp): badges, the Hall of Fame, and shiny or legendary
 // catches/hatches go to the room chat as "[NEWS] ..." lines. Main thread.
 void NewsTick();
+
+// Watching battles (watch.cpp). The battler's game sends a frame per battle
+// phase; watchers press B to show a live battle card.
+struct WatchMon {
+    char name[13];
+    uint8_t level;
+    uint16_t hp, maxHp;
+    bool shiny, fainted;
+};
+struct WatchView {
+    char battler[25];
+    char foe[25];
+    uint16_t turn;
+    bool over;
+    uint8_t result;  // BtlResult when over: 0 lose, 1 win, 3 ran, 5 caught
+    WatchMon mine[2], theirs[2];
+    uint8_t mineCount, theirCount;
+    uint8_t mineAlive, mineTotal, foeAlive, foeTotal;
+    char log[8][64];
+    int logCount;
+};
+void WatchPhase(void* generator, void* ins, bool turnStart);  // battle thread, from sync.cpp's hooks
+void WatchFieldTick();                                          // main thread, field hook
+void WatchReceive(uint16_t pid, const char* battlerName, const uint8_t* data, size_t len);  // net thread
+const char* WatchCycle();  // B: next battle or stop; returns a line for chat
+bool GetWatchView(WatchView& out);
+void SendWatchFrame(const uint8_t* data, size_t len);
+void PlayerName(uint16_t pid, char* out, size_t cap);  // from the room roster, or "A player"
 uint16_t MyPlayerId();
 uint64_t BattleSeed();  // from BATTLE_START for your lobby
 void SendBattleAction(uint16_t lobby, uint16_t turn, const uint8_t* data, size_t len);

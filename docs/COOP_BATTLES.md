@@ -102,6 +102,18 @@ The co-op module draws its own overlay on top of the game (`src/coop/overlay.cpp
 
 Things you already had when you joined aren't announced. A catch only counts when the game's "Pokémon caught" record goes up, so taking a Pokémon out of a box doesn't trigger it. Catches that go straight to a box (full party) aren't announced.
 
+**Watching a battle live:** when someone in your room starts a trainer battle (or meets a shiny or legendary in the wild), chat says `* Aaroh is battling Roark: press B to watch`. Press **B** to open a live battle card at the top of your screen:
+- both sides' Pokémon that are out, with level and HP bars (a `*` marks a shiny)
+- balls for how many Pokémon each side has left
+- a running log: `Infernape used Flamethrower!`, `Onix -62%`, `Onix fainted!`, `Roark sent out Cranidos!`
+- the result at the end (won, lost, got away, caught it); the card closes 10 s later
+
+Press **B** again to switch to another battle going on, or to stop watching. You keep playing while you watch.
+
+How it works (`src/coop/watch.cpp`): the battler's game reads the battle once per phase, from the same `ServerCommandGenerator` hooks as the duo sync (after the duo's choices are in), and sends a small frame (`WATCH_FRAME` 0x43). The server passes it on to the rest of the room. Move names come from `BattleStr.GetWazaName`, Pokémon names from `PersonalSystem.GetMonsName`, the opponent's name from the battle's trainer data. The end of the battle is read from `MainModule.m_isFinalizeStarted`, and the result from `BATTLE_SETUP_PARAM.result`.
+
+The host needs the latest app (its server passes the frames on); an older server just ignores them.
+
 **Reconnecting:** if the connection drops, the game rejoins by itself, after 1 s and then every 5 s, also during menus and battles, and says "Reconnected" in chat. The server answers a ping every 2 s, so 8 s of silence also counts as a drop (Wi-Fi blip, Tailscale reconnect). After 30 s chat says it's still trying. A wrong password or a full room retries only every 30 s. A Duo battle in progress can't continue across a reconnect.
 
 **Solo / Duo (in the game):** when a trainer battle is about to start and someone else is in your room, the battle script pauses and a box appears. This is the script engine's `RunEvCmd` hook on `_TRAINER_BTL_SET`, in `src/coop/duo.cpp`.

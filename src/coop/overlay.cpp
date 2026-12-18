@@ -8,6 +8,7 @@
 //           closes, Backspace deletes. New messages show for 12 seconds at
 //           the bottom left; all recent ones show while typing.
 //   Tab:    show/hide "Where is everyone" (also shown while chat is open).
+//   B:      watch the next battle going on in your room (live card), or stop.
 //   Prompt: Left/Right (D-pad, stick or arrow keys) to choose, A or Enter to
 //           confirm, B or Esc for Solo / cancel. Keys 1 and 2 pick directly.
 //
@@ -300,6 +301,10 @@ void handleChatInput() {
     using K = nn::hid::KeyboardKey;
     if (keyPressed(K::Tab)) gWhereShown = !gWhereShown;
     if (!gChatOpen) {
+        if (keyPressed(K::B)) {  // watch the next battle going on in the room, or stop
+            const char* note = WatchCycle();
+            if (note) ChatPush("", note);
+        }
         if (keyPressed(K::T) || keyPressed(K::Return) || keyPressed(K::Slash)) {
             gChatOpen = true;
             gTypedLen = 0;
@@ -433,6 +438,83 @@ void drawPrompt(ImDrawList* dl, const PromptView& p) {
     }
 }
 
+// ---------------------------------------------------------------- battle card
+
+ImU32 hpColor(float f) {
+    if (f > 0.5f) return rgba(90, 220, 110, 1);
+    if (f > 0.2f) return rgba(245, 200, 60, 1);
+    return rgba(240, 80, 70, 1);
+}
+
+// One Pokémon: name, level, HP bar.
+void drawMonRow(ImDrawList* dl, float x, float y, float w, const WatchMon& m) {
+    char label[48];
+    snprintf(label, sizeof(label), "%s%s  Lv%d", m.name, m.shiny ? " *" : "", m.level);
+    drawShadowText(dl, 18.0f, ImVec2(x, y), m.shiny ? rgba(255, 214, 90, 1) : rgba(240, 240, 240, 1), label, 1);
+    float f = m.maxHp ? static_cast<float>(m.hp) / m.maxHp : 0;
+    if (f < 0) f = 0;
+    if (f > 1) f = 1;
+    float by = y + 22, bw = w - 70;
+    dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + 9), rgba(40, 40, 40, 0.9f), 4.0f);
+    if (f > 0) dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw * f, by + 9), hpColor(f), 4.0f);
+    char hp[24];
+    if (m.fainted)
+        snprintf(hp, sizeof(hp), "fainted");
+    else
+        snprintf(hp, sizeof(hp), "%d/%d", m.hp, m.maxHp);
+    drawShadowText(dl, 15.0f, ImVec2(x + bw + 8, by - 4), rgba(220, 220, 220, 1), hp, 1);
+}
+
+// Little balls: one per Pokémon, filled while it can still fight.
+void drawBalls(ImDrawList* dl, float x, float y, int alive, int total) {
+    for (int i = 0; i < total && i < 12; i++) {
+        ImVec2 c(x + i * 14.0f, y);
+        if (i < alive)
+            dl->AddCircleFilled(c, 5.0f, rgba(240, 80, 70, 1));
+        else
+            dl->AddCircle(c, 5.0f, rgba(160, 160, 160, 1), 0, 1.5f);
+    }
+}
+
+// The live battle card you get with B: top centre.
+void drawWatch(ImDrawList* dl) {
+    static WatchView v;
+    if (!GetWatchView(v)) return;
+    ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float w = 520.0f;
+    float x = (screen.x - w) / 2, y = 14;
+    int rowsTheirs = v.theirCount > 0 ? v.theirCount : 1, rowsMine = v.mineCount > 0 ? v.mineCount : 1;
+    int logShown = v.logCount < 5 ? v.logCount : 5;
+    float h = 40 + rowsTheirs * 40 + 18 + rowsMine * 40 + 10 + logShown * 20 + 12;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), rgba(10, 14, 24, 0.78f), 10.0f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), rgba(255, 214, 90, 0.6f), 10.0f, 0, 1.5f);
+
+    char title[96];
+    if (v.over)
+        snprintf(title, sizeof(title), "%s vs %s  -  battle over", v.battler, v.foe);
+    else
+        snprintf(title, sizeof(title), "LIVE  %s vs %s  -  turn %d", v.battler, v.foe, v.turn);
+    drawShadowText(dl, 19.0f, ImVec2(x + 14, y + 10), rgba(255, 214, 90, 1), title, 1);
+    if (!v.over) dl->AddCircleFilled(ImVec2(x + w - 20, y + 20), 5.0f, rgba(240, 70, 70, (NowMs() / 500) % 2 ? 1.0f : 0.35f));
+
+    float cy = y + 40;
+    // Their side on top, like the game.
+    drawBalls(dl, x + w - 14 - 14.0f * (v.foeTotal < 12 ? v.foeTotal : 12), cy + 4, v.foeAlive, v.foeTotal);
+    for (int i = 0; i < v.theirCount; i++, cy += 40) drawMonRow(dl, x + 14, cy, w - 28, v.theirs[i]);
+    if (v.theirCount == 0) cy += 40;
+    cy += 8;
+    dl->AddLine(ImVec2(x + 14, cy), ImVec2(x + w - 14, cy), rgba(255, 255, 255, 0.15f));
+    cy += 10;
+    drawBalls(dl, x + w - 14 - 14.0f * (v.mineTotal < 12 ? v.mineTotal : 12), cy + 4, v.mineAlive, v.mineTotal);
+    for (int i = 0; i < v.mineCount; i++, cy += 40) drawMonRow(dl, x + 14, cy, w - 28, v.mine[i]);
+    if (v.mineCount == 0) cy += 40;
+    cy += 10;
+    for (int i = v.logCount - logShown; i < v.logCount; i++, cy += 20) {
+        bool newest = i == v.logCount - 1;
+        drawShadowText(dl, 16.0f, ImVec2(x + 14, cy), newest ? rgba(255, 255, 255, 1) : rgba(190, 190, 190, 1), v.log[i], 1);
+    }
+}
+
 // "Where is everyone": top right, while chat is open or after Tab.
 void drawWhere(ImDrawList* dl) {
     if (!gWhereShown && !gChatOpen) return;
@@ -537,6 +619,7 @@ void frame() {
     ImGui::NewFrame();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     drawNameplates(dl);
+    drawWatch(dl);
     drawWhere(dl);
     drawChat(dl);
     drawPrompt(dl, p);

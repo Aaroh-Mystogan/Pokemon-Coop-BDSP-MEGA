@@ -44,6 +44,7 @@ enum MsgType : uint8_t {
     Chat = 0x40,
     DuoQuery = 0x41,
     DuoInfo = 0x42,
+    WatchFrame = 0x43,
 };
 
 enum HelloStatus : uint8_t {
