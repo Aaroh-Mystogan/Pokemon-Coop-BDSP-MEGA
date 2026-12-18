@@ -150,6 +150,8 @@ type client struct {
 	zone     int32
 	state    protocol.PlayerState
 	hasState bool
+	watch    [][]byte // frames kept from this player's current battle, for late watchers
+	watchLen int
 }
 
 type room struct {
