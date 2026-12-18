@@ -19,6 +19,8 @@ using namespace proto;
 
 constexpr int kAfInet = 2, kSockStream = 1, kIpProtoTcp = 6, kTcpNoDelay = 1;
 constexpr s64 kMs = 1000000;  // nanoseconds per millisecond
+constexpr uint64_t kTicksPerSec = 19200000;  // Switch system tick rate
+constexpr int32_t kAppZone = 100;            // the co-op app joins on this map (launcher/player.go)
 
 Settings gSettings;
 volatile int gFd = -1;
@@ -55,6 +57,17 @@ volatile uint32_t gTurnSeq = 0;
 
 // Other players in the room (distinct names other than yours), from ROOM_ROSTER.
 volatile int gRoomOthers = 0;
+RosterEntry gRoster[kMaxRoster];  // guarded by gRemoteMutex
+int gRosterCount = 0;
+
+// Reconnecting: when we last heard from the server (any packet; it answers
+// our ping every 2 s), whether we've ever joined, and when the current outage
+// began (0 = connected).
+volatile uint64_t gLastRecvTick = 0;
+bool gEverJoined = false;
+uint64_t gOutageStart = 0;
+bool gToldStillTrying = false;
+volatile bool gRefused = false;  // the server said no (password, full...): retry slowly
 
 // Latest DUO_INFO answer, and the latest battle error.
 volatile uint32_t gDuoSeq = 0;
@@ -143,6 +156,7 @@ void disconnect(const char* why) {
     nn::os::LockMutex(&gRemoteMutex);
     for (auto& r : gRemote) r = RemotePlayer{};
     for (auto& l : gLegends) l = LegendOwner{};
+    gRosterCount = 0;
     nn::os::UnlockMutex(&gRemoteMutex);
     gLobbyId = 0;
     gLobbyState = 0;
@@ -154,7 +168,11 @@ void disconnect(const char* why) {
     ResetLegendReports();
     if (was) {
         Log("Disconnected: %s", why);
-        ChatPush("", "Lost connection to the co-op server, reconnecting...");
+        char note[160];
+        snprintf(note, sizeof(note), "Lost connection to the co-op server (%s). Reconnecting...", why);
+        ChatPush("", note);
+        gOutageStart = svcGetSystemTick();
+        gToldStillTrying = false;
     }
     setError("%s", why);
 }
@@ -238,6 +256,7 @@ bool connectAndHello(const LocalState& st) {
             static const char* why[] = {"ok", "room is full", "wrong password", "server is a different version", "server is full", "bad room code"};
             setError("server refused: %s", status < 6 ? why[status] : "unknown reason");
             Log("Join refused: %s", gLastError);
+            gRefused = true;
             nn::socket::Close(fd);
             return false;
         }
@@ -248,11 +267,18 @@ bool connectAndHello(const LocalState& st) {
         gConnected = true;
         nn::os::UnlockMutex(&gSendMutex);
         Log("Joined room %s on %s:%d as #%d", gSettings.room, gSettings.host, gSettings.port, id);
+        gLastRecvTick = svcGetSystemTick();
+        gRefused = false;
         {
             char note[96];
-            snprintf(note, sizeof(note), "Joined room %s. Press T or Enter to chat.", gSettings.room);
+            if (gEverJoined)
+                snprintf(note, sizeof(note), "Reconnected to room %s.", gSettings.room);
+            else
+                snprintf(note, sizeof(note), "Joined room %s. Press T or Enter to chat, Tab to see where everyone is.", gSettings.room);
             ChatPush("", note);
         }
+        gEverJoined = true;
+        gOutageStart = 0;
         setError("%s", "");
         return true;
     }
@@ -336,17 +362,53 @@ void handlePacket(uint8_t type, const uint8_t* p, size_t n) {
             uint8_t count = r.get<uint8_t>();
             int others = 0;
             char seen[8][25] = {};
+            RosterEntry roster[kMaxRoster];
+            uint16_t rosterPid[kMaxRoster];
+            uint8_t rosterCount[kMaxRoster];
+            int rc = 0;
             for (uint8_t i = 0; i < count && r.ok; i++) {
-                r.get<uint16_t>();
-                r.get<int32_t>();
+                uint16_t pid = r.get<uint16_t>();
+                int32_t zone = r.get<int32_t>();
                 char name[25];
                 r.str(name, 24, sizeof(name));
-                if (!r.ok || !strcmp(name, gSettings.name)) continue;  // you (game or app)
+                if (!r.ok) break;
+                // Each player can be in twice: their co-op app (which joins
+                // on map 100, kAppZone) and their game. The game connects
+                // after the app, so the highest player ID per name is the
+                // game; a name with only an entry on map 100 is app-only.
+                int k = 0;
+                while (k < rc && strcmp(roster[k].name, name) != 0) k++;
+                if (k == rc && rc < kMaxRoster) {
+                    strncpy(roster[k].name, name, sizeof(roster[k].name) - 1);
+                    roster[k].name[sizeof(roster[k].name) - 1] = 0;
+                    roster[k].zone = -1;
+                    roster[k].self = !strcmp(name, gSettings.name);
+                    rosterPid[k] = 0;
+                    rosterCount[k] = 0;
+                    rc++;
+                }
+                if (k < rc) {
+                    rosterCount[k]++;
+                    if (pid == gMyId || (pid > rosterPid[k] && rosterPid[k] != gMyId)) {
+                        rosterPid[k] = pid;
+                        roster[k].zone = zone;
+                    }
+                }
+                if (!strcmp(name, gSettings.name)) continue;  // you (game or app)
                 bool dup = false;
-                for (int k = 0; k < others; k++) dup |= !strcmp(seen[k], name);
+                for (int j = 0; j < others; j++) dup |= !strcmp(seen[j], name);
                 if (!dup && others < 8) strcpy(seen[others++], name);
             }
-            if (r.ok) gRoomOthers = others;
+            for (int k = 0; k < rc; k++) {
+                if (rosterCount[k] == 1 && roster[k].zone == kAppZone && rosterPid[k] != gMyId) roster[k].zone = -1;
+            }
+            if (r.ok) {
+                gRoomOthers = others;
+                nn::os::LockMutex(&gRemoteMutex);
+                memcpy(gRoster, roster, sizeof(RosterEntry) * rc);
+                gRosterCount = rc;
+                nn::os::UnlockMutex(&gRemoteMutex);
+            }
             break;
         }
         case DuoInfo: {
@@ -527,6 +589,7 @@ void recvThreadMain(void*) {
             continue;
         }
         have += static_cast<size_t>(r);
+        gLastRecvTick = svcGetSystemTick();
 
         size_t off = 0;
         bool bad = false;
@@ -621,13 +684,33 @@ void sendThreadMain(void*) {
                 backoff--;
                 continue;
             }
-            if (!inField) continue;  // join once you're actually walking around
+            // The first time, join once you're actually walking around. After
+            // a drop, rejoin right away (also mid-menu or mid-battle) using
+            // where you last were.
+            if (!inField && !(gEverJoined && st.frame != 0)) continue;
             if (!connectAndHello(st)) {
                 Log("Connect failed: %s", gLastError);
-                backoff = 100;  // retry in 5 s
+                // Retry quickly after a drop (1 s, then every 5 s); slowly if
+                // the server refused us (wrong password, room full...).
+                bool justDropped = gOutageStart != 0 && svcGetSystemTick() - gOutageStart < 3 * kTicksPerSec;
+                backoff = gRefused ? 600 : (justDropped ? 20 : 100);
+                if (gEverJoined && !gToldStillTrying && gOutageStart != 0 &&
+                    svcGetSystemTick() - gOutageStart > 30 * kTicksPerSec) {
+                    gToldStillTrying = true;
+                    char note[160];
+                    snprintf(note, sizeof(note), "Still can't reach the co-op server (%s). Still trying...", gLastError);
+                    ChatPush("", note);
+                }
                 continue;
             }
             lastZone = st.zone;
+        } else if (svcGetSystemTick() - gLastRecvTick > 8 * kTicksPerSec) {
+            // Nothing from the server for 8 s although it answers our ping
+            // every 2 s: the link is dead even if the socket hasn't noticed
+            // (Wi-Fi drop, Tailscale reconnect, sleeping host).
+            disconnect("the server stopped answering");
+            backoff = 20;
+            continue;
         }
 
         if (inField) {
@@ -820,6 +903,14 @@ bool CheckLegendForBattle(uint16_t species, int32_t timeoutMs) {
     bool blocked = status == 1 || status == 2;   // owned by / being battled by someone else
     if (blocked) Log("Legendary #%d belongs to someone else in your room: no Poke Balls this battle", species);
     return blocked;
+}
+
+int GetRoster(RosterEntry* out, int max) {
+    nn::os::LockMutex(&gRemoteMutex);
+    int n = gRosterCount < max ? gRosterCount : max;
+    memcpy(out, gRoster, sizeof(RosterEntry) * n);
+    nn::os::UnlockMutex(&gRemoteMutex);
+    return n;
 }
 
 int GetRemotePlayers(RemotePlayer* out, int max) {

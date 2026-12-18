@@ -146,6 +146,36 @@ struct DuoAnswer {
     char host[25] = {};
 };
 int OthersInRoom();
+
+// Everyone in your room and the map they're on (from ROOM_ROSTER), one entry
+// per name: the game's entry wins over the app's. zone < 0 means only their
+// app is connected (the game isn't running or hasn't reached the field).
+struct RosterEntry {
+    char name[25];
+    int32_t zone;
+    bool self;
+};
+constexpr int kMaxRoster = 8;
+int GetRoster(RosterEntry* out, int max);
+
+// Where everyone is, with map names (where.cpp). WhereTick runs on the main
+// thread; the overlay reads the list.
+struct WhereEntry {
+    char name[25];
+    char place[48];
+    bool self, sameMap, inGame;
+};
+void WhereTick(int32_t myZone);
+int GetWhere(WhereEntry* out, int max);
+
+// Game text (UTF-16) to the plain ASCII the overlay font can draw: accents are
+// dropped (é -> e), anything else unknown becomes '?'.
+void Utf16ToAscii(const void* chars, int32_t len, char* out, size_t cap);
+void StringToAscii(void* systemString, char* out, size_t cap);
+
+// Room news (news.cpp): badges, the Hall of Fame, and shiny or legendary
+// catches/hatches go to the room chat as "[NEWS] ..." lines. Main thread.
+void NewsTick();
 uint16_t MyPlayerId();
 uint64_t BattleSeed();  // from BATTLE_START for your lobby
 void SendBattleAction(uint16_t lobby, uint16_t turn, const uint8_t* data, size_t len);
