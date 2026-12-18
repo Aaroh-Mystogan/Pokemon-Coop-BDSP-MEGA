@@ -325,5 +325,35 @@ void SpectateBattleOver(uint16_t pid) {
     if (gState != State::Idle && pid == gPid) gOver = true;
 }
 
+void SpectateTick() {
+    if (gState == State::Requested) {
+        if (gHaveStart && gHaveParty && gHaveFoe && gRecLen > 0) {
+            launch();
+        } else if (NowMs() - gRequestedAt > kRequestTimeoutMs) {
+            Log("[spectate] no battle data from the server (start %d, party %d, foe %d, record %u)", gHaveStart,
+                gHaveParty, gHaveFoe, static_cast<unsigned>(gRecLen));
+            finish("Couldn't get that battle. (The host may need the newest co-op app.)");
+        }
+        return;
+    }
+    if (gState == State::Watching) {
+        // Normally OnPostBattle ends it. If the field runs for a long time
+        // without the replay asking for a turn (or it never started), end it.
+        gFieldFramesAfter++;
+        if ((gSawReplay && gFieldFramesAfter > 1800) || (!gSawReplay && gFieldFramesAfter > 900)) {
+            Log("[spectate] back in the field without OnPostBattle (replay ran: %d)", gSawReplay);
+            finish(gSawReplay ? "Finished watching." : "The battle to watch didn't start.");
+        }
+    }
+}
+
+void InstallSpectateHooks() {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+    RecSelectAction::InstallAtOffset(kRecSelectAction);
+    RecSelectPokemon::InstallAtOffset(kRecSelectPokemon);
+    OnPostBattle::InstallAtOffset(kOnPostBattle);
+}
 
 }  // namespace coop
