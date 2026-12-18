@@ -401,6 +401,28 @@ func TestWatchFramesGoToTheRestOfTheRoom(t *testing.T) {
 	if _, err := other.WaitFor(protocol.MsgWatchFrame, 300*time.Millisecond); err == nil {
 		t.Fatal("watch frame leaked to another room")
 	}
+	// A late watcher gets the battle from its start: start, parties, record.
+	start := []byte{1, protocol.WatchKindStart, 9}
+	party := []byte{1, protocol.WatchKindParty, 8}
+	rec1 := []byte{1, protocol.WatchKindRecord, 0, 0, 0, 0, 7}
+	card := []byte{1, 1, 5} // live card frames aren't kept
+	for _, f := range [][]byte{start, party, card, rec1} {
+		a.Send(protocol.MsgWatchFrame, f)
+		recv(t, b, protocol.MsgWatchFrame, &m)
+	}
+	late, _ := joinID(t, addr, "W", "Misty", 4)
+	late.Send(protocol.MsgWatchJoin, []byte{byte(ackA.PlayerID), byte(ackA.PlayerID >> 8)})
+	for _, want := range [][]byte{start, party, rec1} {
+		var got protocol.WatchFrame
+		recv(t, late, protocol.MsgWatchFrame, &got)
+		if got.PlayerID != ackA.PlayerID || string(got.Data) != string(want) {
+			t.Fatalf("late watcher got %+v, want %v", got, want)
+		}
+	}
+	if _, err := late.WaitFor(protocol.MsgWatchFrame, 300*time.Millisecond); err == nil {
+		t.Fatal("late watcher got more than the kept frames")
+	}
+
 	a.Send(protocol.MsgWatchFrame, make([]byte, protocol.MaxWatchBytes+1))
 	if _, err := b.WaitFor(protocol.MsgWatchFrame, 300*time.Millisecond); err == nil {
 		t.Fatal("oversized watch frame was relayed")
