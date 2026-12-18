@@ -200,6 +200,45 @@ void launch() {
                                                                                   gStart.enemy1, nullptr);
 }
 
+// ---- hooks on the replay clients
+
+// Keeps the replay fed: grow the record it reads, wait when it has caught up
+// with a battle that's still going, and skip animations while it catches up.
+// Returns true if the client should wait this frame.
+bool feedReplay(void* client) {
+    if (gState != State::Watching || client == nullptr) return false;
+    gSawReplay = true;
+    gFieldFramesAfter = 0;
+    void* reader = at<void*>(client, kClientReader);
+    if (reader == nullptr) return false;
+    uint32_t len = gRecLen;
+    if (len > at<uint32_t>(reader, kReaderSize)) at<uint32_t>(reader, kReaderSize) = len;
+    uint8_t id = gameFn<uint8_t (*)(void*, const void*)>(kClientGetId)(client, nullptr);
+    bool complete = gameFn<bool (*)(void*, uint8_t, const void*)>(kReaderIsComplete)(reader, id, nullptr);
+
+    void* readPtrs = at<void*>(reader, kReaderReadPtr);
+    if (readPtrs != nullptr && id < at<uint64_t>(readPtrs, kArrayLength)) {
+        uint32_t read = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(readPtrs) + kArrayItems)[id];
+        void* main = at<void*>(client, kClientMain);
+        if (main != nullptr) at<bool>(main, kMainMoveEffects) = len - read <= kCatchUpBytes;
+    }
+    return complete && !gOver;
+}
+
+HOOK_DEFINE_TRAMPOLINE(RecSelectAction) {
+    static bool Callback(void* self, int32_t* seq, const void* mi) {
+        if (feedReplay(self)) return false;  // not yet: their next turn hasn't arrived
+        return Orig(self, seq, mi);
+    }
+};
+
+HOOK_DEFINE_TRAMPOLINE(RecSelectPokemon) {
+    static bool Callback(void* self, int32_t* seq, const void* mi) {
+        if (feedReplay(self)) return false;
+        return Orig(self, seq, mi);
+    }
+};
+
 }  // namespace
 
 }  // namespace coop
