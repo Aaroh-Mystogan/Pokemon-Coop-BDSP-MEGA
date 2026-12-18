@@ -111,6 +111,9 @@ struct Mon {
 struct Battle {
     bool active = false;
     bool watchable = false;  // a Gym Leader, Elite Four or Champion battle
+    bool full = false;       // also streaming the battle itself (not in a duo)
+    bool fullStarted = false;
+    uint32_t recSent = 0;    // bytes of the battle record already sent
     void* generator = nullptr;
     void* main = nullptr;  // MainModule: tells us when the battle has finished
     uint32_t overFrames = 0;
