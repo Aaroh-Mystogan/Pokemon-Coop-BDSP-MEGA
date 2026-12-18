@@ -6,8 +6,8 @@
 // used Flamethrower!", "Onix -62%", "Onix fainted!"). The server passes it to
 // everyone else in the room (WATCH_FRAME 0x43).
 //
-// When a trainer battle starts (or a wild battle with a shiny or legendary),
-// chat says "* Aaroh is battling Roark: press B to watch". Pressing B shows a
+// Only Gym Leader, Elite Four and Champion battles can be watched: when one
+// starts, chat says "* Aaroh is battling Roark: press B to watch". Pressing B shows a
 // live battle card for that battle; B again picks the next battle going on,
 // then closes it.
 //
@@ -49,6 +49,7 @@ constexpr uintptr_t kGetMonsName = 0x24a09d0;   // Pml.Personal.PersonalSystem.G
 constexpr uintptr_t kGetWazaName = 0x1886890;   // Dpr.Battle.Logic.BattleStr.GetWazaName(WazaNo)
 constexpr uintptr_t kActIsFight = 0x1f4d720;    // BTL_ACTION.IsFight(ref BTL_ACTION_PARAM)
 constexpr uintptr_t kActGetWazaID = 0x1f4d7e0;  // BTL_ACTION.GetWazaID(ref BTL_ACTION_PARAM)
+constexpr uintptr_t kTrainerType = 0x1ac45c0;   // BSP_TRAINER_DATA.GetTrainerType()
 // Field offsets
 constexpr size_t kGenMainModule = 0x10;      // ServerCommandGenerator.m_pMainModule
 constexpr size_t kGenBattleEnv = 0x18;       // ServerCommandGenerator.m_pBattleEnv
@@ -101,6 +102,7 @@ struct Mon {
 
 struct Battle {
     bool active = false;
+    bool watchable = false;  // a Gym Leader, Elite Four or Champion battle
     void* generator = nullptr;
     void* main = nullptr;  // MainModule: tells us when the battle has finished
     uint32_t overFrames = 0;
@@ -186,6 +188,20 @@ BTL_POKEPARAM::Object* findById(void* pokecon, uint8_t pokeId, uint8_t* clientOu
     return nullptr;
 }
 
+// A Gym Leader (LEADER1..8 = 65, 67, 78-83), the Elite Four (BIGFOUR1..4 =
+// 68-71) or the Champion (72), by the opposing trainers' Dpr.Trainer.TrainerType
+// in the battle setup (clients 1 and 3), the same types the Solo/Duo prompt uses.
+bool isBossBattle(BATTLE_SETUP_PARAM::Object* sp) {
+    if (sp == nullptr) return false;
+    for (uint32_t client : {1u, 3u}) {
+        void* tr = arrayItem(sp->fields.tr_data, client);
+        if (tr == nullptr) continue;
+        int32_t type = gameFn<int32_t (*)(void*, const void*)>(kTrainerType)(tr, nullptr);
+        if ((type >= 65 && type <= 72) || (type >= 78 && type <= 83)) return true;
+    }
+    return false;
+}
+
 void startBattle(void* generator, void* main, void* pokecon) {
     gB = Battle{};
     gB.active = true;
@@ -207,25 +223,15 @@ void startBattle(void* generator, void* main, void* pokecon) {
         snprintf(gB.foe, sizeof(gB.foe), "a wild %s", name);
     }
 
-    // Tell the room about trainer battles, and wild ones worth watching.
-    bool worth = gB.competitor != 0;
-    if (!worth && lead != nullptr) {
-        auto* src = lead->GetSrcData();
-        bool shiny = src && src->cast<Pml::PokePara::CoreParam>()->IsRare();
-        worth = shiny || IsTrackedLegend(lead->GetMonsNo());
-        if (shiny) {
-            char name[kNameLen];
-            monName(lead, name, sizeof(name));
-            snprintf(gB.foe, sizeof(gB.foe), "a wild shiny %s", name);
-        }
-    }
-    if (worth && IsConnected() && OthersInRoom() > 0) {
+    // Only Gym Leader, Elite Four and Champion battles can be watched.
+    gB.watchable = gB.competitor != 0 && isBossBattle(sp);
+    if (gB.watchable && IsConnected() && OthersInRoom() > 0) {
         char text[96];
         snprintf(text, sizeof(text), "[WATCH] is battling %s", gB.foe);
         SendChat(text);
         gB.announced = true;
     }
-    Log("[watch] battle started against %s", gB.foe);
+    Log("[watch] battle started against %s%s", gB.foe, gB.watchable ? " (watchable)" : "");
 }
 
 // What changed since the last phase: send-ins, HP, faints.
@@ -324,7 +330,7 @@ void countSide(void* pokecon, uint32_t a, uint32_t b2, uint8_t& alive, uint8_t& 
 }
 
 void sendFrame(void* pokecon, int front, uint8_t kind, uint8_t result) {
-    if (!IsConnected() || OthersInRoom() == 0) {
+    if (!gB.watchable || !IsConnected() || OthersInRoom() == 0) {
         gB.lineCount = 0;
         return;
     }
@@ -432,6 +438,7 @@ void WatchPhase(void* generator, void* insObj, bool turnStart) {
 
     // A new battle: none going on, or a different battle (generator/module).
     if (!gB.active || gB.generator != generator || gB.main != main) startBattle(generator, main, pokecon);
+    if (!gB.watchable) return;  // nothing to read or send for other battles
 
     int front = frontCount(pokecon, field<int32_t>(main, kMainRule));
     diffState(pokecon, front);
@@ -484,7 +491,7 @@ void WatchFieldTick() {
             memcpy(buf + off, gB.lines[i], len);
             off += len;
         }
-        if (IsConnected() && OthersInRoom() > 0) SendWatchFrame(buf, off);
+        if (gB.watchable && IsConnected() && OthersInRoom() > 0) SendWatchFrame(buf, off);
     }
     Log("[watch] battle against %s over, result %d", gB.foe, result);
     gB = Battle{};

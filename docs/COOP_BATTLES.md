@@ -102,7 +102,7 @@ The co-op module draws its own overlay on top of the game (`src/coop/overlay.cpp
 
 Things you already had when you joined aren't announced. A catch only counts when the game's "Pokémon caught" record goes up, so taking a Pokémon out of a box doesn't trigger it. Catches that go straight to a box (full party) aren't announced.
 
-**Watching a battle live:** when someone in your room starts a trainer battle (or meets a shiny or legendary in the wild), chat says `* Aaroh is battling Roark: press B to watch`. Press **B** to open a live battle card at the top of your screen:
+**Watching a battle live:** when someone in your room battles a Gym Leader, the Elite Four or the Champion (by the opposing trainer's `TrainerType`, the same check as the Solo/Duo prompt), chat says `* Aaroh is battling Roark: press B to watch`. Press **B** to open a live battle card at the top of your screen:
 - both sides' Pokémon that are out, with level and HP bars (a `*` marks a shiny)
 - balls for how many Pokémon each side has left
 - a running log: `Infernape used Flamethrower!`, `Onix -62%`, `Onix fainted!`, `Roark sent out Cranidos!`
