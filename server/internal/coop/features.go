@@ -100,6 +100,10 @@ func (s *Server) handleFeature(c *client, t protocol.MsgType, p []byte, now time
 		s.onChat(c, p, now)
 	case protocol.MsgWatchFrame:
 		s.onWatchFrame(c, p)
+	case protocol.MsgWatchJoin:
+		if len(p) >= 2 {
+			s.onWatchJoin(c, uint16(p[0])|uint16(p[1])<<8)
+		}
 	case protocol.MsgBattleReport:
 		var m protocol.BattleReport
 		if m.Unmarshal(p) == nil {
