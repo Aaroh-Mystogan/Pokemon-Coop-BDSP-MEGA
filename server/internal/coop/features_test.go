@@ -382,6 +382,31 @@ func TestRoomChat(t *testing.T) {
 	}
 }
 
+func TestWatchFramesGoToTheRestOfTheRoom(t *testing.T) {
+	addr := startServer(t, Config{})
+	a, ackA := joinID(t, addr, "W", "Ash", 1)
+	b, _ := joinID(t, addr, "W", "Brock", 2)
+	other, _ := joinID(t, addr, "OTHER", "Misty", 3)
+
+	frame := []byte{1, 2, 3, 250}
+	a.Send(protocol.MsgWatchFrame, frame)
+	var m protocol.WatchFrame
+	recv(t, b, protocol.MsgWatchFrame, &m)
+	if m.PlayerID != ackA.PlayerID || string(m.Data) != string(frame) {
+		t.Fatalf("watch frame %+v", m)
+	}
+	if _, err := a.WaitFor(protocol.MsgWatchFrame, 300*time.Millisecond); err == nil {
+		t.Fatal("watch frame echoed to its sender")
+	}
+	if _, err := other.WaitFor(protocol.MsgWatchFrame, 300*time.Millisecond); err == nil {
+		t.Fatal("watch frame leaked to another room")
+	}
+	a.Send(protocol.MsgWatchFrame, make([]byte, protocol.MaxWatchBytes+1))
+	if _, err := b.WaitFor(protocol.MsgWatchFrame, 300*time.Millisecond); err == nil {
+		t.Fatal("oversized watch frame was relayed")
+	}
+}
+
 func TestRoomRoster(t *testing.T) {
 	addr := startServer(t, Config{})
 	a, _ := joinID(t, addr, "RR", "Ash", 1)

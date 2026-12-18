@@ -98,6 +98,8 @@ func (s *Server) handleFeature(c *client, t protocol.MsgType, p []byte, now time
 		}
 	case protocol.MsgChat:
 		s.onChat(c, p, now)
+	case protocol.MsgWatchFrame:
+		s.onWatchFrame(c, p)
 	case protocol.MsgBattleReport:
 		var m protocol.BattleReport
 		if m.Unmarshal(p) == nil {
@@ -636,6 +638,19 @@ func (s *Server) featureTick(now time.Time) {
 }
 
 // ---------------------------------------------------------------- room chat
+
+// onWatchFrame passes a battle frame on to everyone else in the room.
+func (s *Server) onWatchFrame(c *client, p []byte) {
+	if len(p) == 0 || len(p) > protocol.MaxWatchBytes {
+		return
+	}
+	out := (&protocol.WatchFrame{PlayerID: c.pid, Data: p}).Marshal()
+	for _, peer := range c.room.players {
+		if peer != c {
+			s.send(peer, protocol.MsgWatchFrame, out)
+		}
+	}
+}
 
 func (s *Server) onChat(c *client, p []byte, now time.Time) {
 	var m protocol.ChatSend
