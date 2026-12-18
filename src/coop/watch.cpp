@@ -60,6 +60,14 @@ constexpr size_t kMainRule = 0x70;           // MainModule.m_rule (0 single, 1 d
 constexpr size_t kMainTrainerParam = 0xd0;   // MainModule.m_trainerParam (TRAINER_DATA[])
 constexpr size_t kTrainerDataName = 0x28;    // TRAINER_DATA name (what GetClientTrainerName returns)
 constexpr size_t kMainFinalizeStarted = 0xae;  // MainModule.m_isFinalizeStarted
+constexpr size_t kMainClients = 0xc0;          // MainModule.m_client (BTL_CLIENT[])
+constexpr size_t kClientRecData = 0x40;        // BTL_CLIENT.m_recData (rec.Data)
+constexpr size_t kRecWritePtr = 0x10;          // rec.Data.m_writePtr (u16)
+constexpr size_t kRecBuf = 0x18;               // rec.Data.m_buf (byte*)
+constexpr size_t kSetupRandSeed = 0xf8;        // BATTLE_SETUP_PARAM.recRandSeed
+constexpr size_t kSetupParty = 0x58;           // BATTLE_SETUP_PARAM.party (PokeParty[])
+constexpr size_t kSetupFieldSit = 0x20;        // BATTLE_SETUP_PARAM.fieldSituation
+constexpr uintptr_t kTrainerID = 0x1ac4590;    // BSP_TRAINER_DATA.GetTrainerID()
 constexpr size_t kMainFinalized = 0x121;       // MainModule.isFinalized
 constexpr size_t kArrayLength = 0x18, kArrayItems = 0x20;
 
