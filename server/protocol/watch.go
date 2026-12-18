@@ -17,6 +17,20 @@ const MsgWatchFrame MsgType = 0x43
 // MaxWatchBytes caps one frame (a whole party copy fits).
 const MaxWatchBytes = 4000
 
+// Watch frame kinds the server keeps (byte 1 of a frame; byte 0 is the
+// game's frame version), so someone who starts watching mid-battle gets the
+// battle from its start: 3 start (replaces what was kept), 5 and 6 the two
+// parties (replace), 4 record bytes (appended, in order).
+const (
+	WatchKindStart  = 3
+	WatchKindRecord = 4
+	WatchKindParty  = 5
+	WatchKindFoe    = 6
+)
+
+// MaxWatchKeep caps what's kept per battle.
+const MaxWatchKeep = 96 * 1024
+
 type WatchFrame struct {
 	PlayerID uint16
 	Data     []byte
