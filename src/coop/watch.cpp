@@ -600,6 +600,11 @@ void WatchFieldTick() {
 // ---------------------------------------------------------------- watcher side
 
 void WatchReceive(uint16_t pid, const char* battlerName, const uint8_t* d, size_t len) {
+    if (len >= 2 && d[0] == kVersion && d[1] >= 3 && d[1] <= 6) {
+        SpectateReceive(pid, d[1], d + 2, len - 2);  // the battle itself (spectate.cpp)
+        return;
+    }
+    if (len >= 2 && d[0] == kVersion && d[1] == 2) SpectateBattleOver(pid);
     if (len < 30 || d[0] != kVersion) return;
     ensureWatchMutex();
     nn::os::LockMutex(&gWatchMutex);
