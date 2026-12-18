@@ -212,6 +212,14 @@ int32_t secondTeamOf(int32_t trainer) {
 }
 }  // namespace
 
+// For watching battles (spectate.cpp, watch.cpp): the same byte-for-byte party copy.
+size_t SerializeParty(void* party, uint8_t* out, size_t cap) {
+    return serializeParty(static_cast<Pml::PokeParty::Object*>(party), out, cap);
+}
+int FillParty(void* party, const uint8_t* data, size_t len) {
+    return fillPartnerParty(static_cast<Pml::PokeParty::Object*>(party), data, len);
+}
+
 void TeamTick() {
     // Share as soon as you're in a lobby, so teammates have your team before it starts.
     uint16_t lobby = GetLobby().id;
