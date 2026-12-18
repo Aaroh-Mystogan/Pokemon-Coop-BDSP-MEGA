@@ -31,6 +31,10 @@ const (
 // MaxWatchKeep caps what's kept per battle.
 const MaxWatchKeep = 96 * 1024
 
+// WatchJoin (C→S): battler's player id u16. The server answers with the
+// frames it kept for that player's current battle (as WATCH_FRAMEs).
+const MsgWatchJoin MsgType = 0x44
+
 type WatchFrame struct {
 	PlayerID uint16
 	Data     []byte
