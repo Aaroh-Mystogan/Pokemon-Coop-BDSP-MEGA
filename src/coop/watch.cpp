@@ -521,6 +521,7 @@ bool parseMon(const uint8_t* d, size_t len, size_t& off, WatchMon& m) {
 // ---------------------------------------------------------------- battler hooks
 
 void WatchPhase(void* generator, void* insObj, bool turnStart) {
+    if (IsSpectating()) return;  // the battle you're watching isn't yours to stream
     auto* ins = static_cast<SVCL_ACTION::Object*>(insObj);
     void* main = field<void*>(generator, kGenMainModule);
     void* env = field<void*>(generator, kGenBattleEnv);
