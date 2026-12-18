@@ -326,6 +326,8 @@ void SyncBegin(void* setupParam, bool amHost) {
         static_cast<unsigned long long>(gSync.seed));
 }
 
+bool SyncActive() { return gSync.active; }
+
 void SyncEnd() {
     if (gSync.active)
         Log("[sync] battle over after %d exchanges%s", gSync.round - 1, gSync.desynced ? " (drifted apart)" : "");
