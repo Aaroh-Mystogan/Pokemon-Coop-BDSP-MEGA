@@ -678,6 +678,20 @@ void WatchReceive(uint16_t pid, const char* battlerName, const uint8_t* d, size_
     nn::os::UnlockMutex(&gWatchMutex);
 }
 
+uint16_t NewestLiveBattler(char* name, size_t cap) {
+    ensureWatchMutex();
+    nn::os::LockMutex(&gWatchMutex);
+    uint64_t now = NowMs();
+    Watched* best = nullptr;
+    for (auto& x : gWatched) {
+        if (x.pid != 0 && !x.over && now - x.lastMs < kStaleMs && (best == nullptr || x.lastMs > best->lastMs)) best = &x;
+    }
+    uint16_t pid = best ? best->pid : 0;
+    if (best) snprintf(name, cap, "%s", best->battler);
+    nn::os::UnlockMutex(&gWatchMutex);
+    return pid;
+}
+
 // B: watch the next battle going on (newest first), or stop. Returns a line
 // for chat.
 const char* WatchCycle() {
