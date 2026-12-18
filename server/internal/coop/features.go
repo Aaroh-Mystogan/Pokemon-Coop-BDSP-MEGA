@@ -649,6 +649,17 @@ func (s *Server) onWatchFrame(c *client, p []byte) {
 	for _, peer := range c.room.players {
 		if peer != c {
 			s.send(peer, protocol.MsgWatchFrame, out)
+	if len(p) >= 2 {
+		switch p[1] {
+		case protocol.WatchKindStart:
+			c.watch, c.watchLen = nil, 0
+			s.keepWatch(c, p)
+		case protocol.WatchKindRecord, protocol.WatchKindParty, protocol.WatchKindFoe:
+			if c.watch != nil {
+				s.keepWatch(c, p)
+			}
+		}
+	}
 		}
 	}
 }
